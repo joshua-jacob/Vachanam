@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vachanam</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="brand"><img src="/logo.svg" alt=""><b>Vachanam</b></div>
+<nav aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="tablet">Tablet</button></nav></header>
+<div class="news off" id="offline" role="alert" hidden><p><b>There is no internet.</b> <span id="offText"></span></p><button id="wifiBtn">Connect to Wi-Fi</button></div>
+<div class="news" id="news" hidden><p id="newsText"></p><button id="updateBtn">Update now</button></div>
+<main id="main">
+  <section id="gone" class="panel" hidden><h1>The app is closed</h1><p>Close this window, then open <b>Vachanam</b> from the desktop again. Your work is saved.</p></section>
+
+  <section id="home" hidden>
+    <h1>1. Choose your video</h1>
+    <div class="sources" id="sources">
+      <div class="source"><h2>From this computer</h2><p class="soft">Or drag a video into this window.</p><div class="row"><button id="findBtn">Choose a video</button></div></div>
+      <div class="source"><h2>From YouTube</h2><p class="soft">In YouTube press Share, then Copy link. Then press Paste here.</p><div class="row"><input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="YouTube link" aria-label="YouTube link"><button id="pasteBtn">Paste</button></div></div>
+    </div>
+    <div class="chosen" id="chosen" hidden><img id="cPic" alt=""><b id="cName"></b><button id="otherBtn">Choose a different video</button></div>
+    <h1>2. Choose the language for the captions</h1>
+    <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search for a language, for example Malayalam" aria-label="Search for a language">
+    <div class="langs" id="langs"></div>
+    <div id="noLang" hidden><p>No language matches that. Check the spelling, or see them all.</p><button id="allBtn">Show all languages</button></div>
+    <p class="soft" id="ver" style="margin-top:20px;font-size:17px"></p>
+    <div class="bar"><div class="where"><div><b>Finished video goes to</b><div class="path" id="outPath"></div></div><button id="openOut">Open folder</button><button id="changeOut">Change folder</button></div><p id="need" role="status"></p><button class="go" id="goBtn">Make captions</button></div>
+  </section>
+
+  <section id="working" class="panel" hidden>
+    <h1>Making your captions</h1><p class="soft path" id="wName"></p>
+    <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="track"><div class="fill" id="fill"></div></div>
+    <div class="row"><span class="pct" id="pct"></span><span><b id="msg"></b><br><span class="soft" id="detail"></span></span></div>
+    <ol id="steps"></ol>
+    <p class="tip" id="plug" hidden>🔌 Please plug in the charger, so the computer does not run out of power.</p>
+    <p class="calm"><b>You do not need to do anything.</b> You can use the computer for other things, or close this window. If the computer sleeps or is switched off, your work is saved and this carries on when it is back on.</p>
+    <div class="row"><button id="stopBtn">Stop</button><span id="sure" class="row" hidden>Stop making this video? What is done so far is kept. <button id="stopYes">Yes, stop</button><button id="stopNo">No, keep going</button></span></div>
+  </section>
+
+  <section id="done" class="panel" hidden>
+    <h1 style="color:var(--ok)">✓ Your video is ready</h1><p class="path" id="dName"></p>
+    <div class="row"><button class="go" id="watchBtn">Watch video</button><button id="revealBtn">Open the folder</button><button data-new>Make another video</button></div>
+    <p class="soft" style="margin-top:28px">Your original video has not been changed.</p>
+  </section>
+
+  <section id="failed" class="panel" hidden>
+    <h1>It did not finish</h1><p id="fMsg" class="bad"></p>
+    <div class="row"><button class="go" id="againBtn">Try again</button><button data-new>Choose another video</button></div>
+  </section>
+
+  <section id="updating" class="panel" hidden><h1>Updating the app</h1><p>This takes a few minutes at most. Please wait.</p><div class="track"><div class="fill" id="uFill"></div></div></section>
+
+  <section id="bible" hidden>
+    <div class="finder">
+      <div class="box"><input id="ref" type="search" autocomplete="off" spellcheck="false" placeholder="Type a scripture, for example John 1:14" aria-label="Find a scripture" role="combobox" aria-expanded="false" aria-controls="hits"><div class="hits" id="hits" role="listbox" hidden></div></div>
+      <button id="booksBtn">All books</button>
+      <label class="row" style="gap:10px;flex-wrap:nowrap">English and <select id="bLang"></select></label>
+    </div>
+    <div class="help" id="help"></div>
+    <p id="bNote" class="tip" hidden></p>
+    <div id="picker"></div>
+    <div id="stage" hidden>
+      <div class="pages" id="pages"></div>
+      <p class="cite" id="cite"></p>
+      <div class="bottom">
+        <span class="row"><button id="prevB">◀ Before</button><button id="nextB">Next ▶</button></span>
+        <span class="row notfull"><button id="only">Only these verses</button><button id="whole">Whole chapter</button></span>
+        <span class="row"><button id="unmark" hidden>Clear highlights</button><button id="smaller" aria-label="Smaller letters">A−</button><button id="bigger" aria-label="Bigger letters">A+</button><button id="full" class="notfull">Full screen</button><button id="unfull" class="onlyfull">Close full screen</button></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="tablet" hidden></section>
+</main>
+<script src="/bible.js"></script>
+<script src="/tablet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

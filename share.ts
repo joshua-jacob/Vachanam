@@ -26,6 +26,11 @@ Bun.serve({
   maxRequestBodySize: 5_000_000,
   async fetch(req) {
     const path = decodeURIComponent(new URL(req.url).pathname);
+    // The tablet app holds no secrets, and this address may have to be typed by hand.
+    if (path === "/tab") {
+      console.log("Tablet is getting its app…");
+      return new Response(Bun.file(join(root, "assets/vachanam-tab.apk")), { headers: { "Content-Type": "application/vnd.android.package-archive", "Content-Disposition": 'attachment; filename="Vachanam-Tab.apk"' } });
+    }
     if (!path.startsWith(`/${token}/`)) return new Response(null, { status: 404 });
     const rest = path.slice(token.length + 2);
     const base = `http://${req.headers.get("host")}/${token}`;
@@ -41,7 +46,7 @@ Bun.serve({
       return new Response("ok");
     }
     if (rest === "config.json")
-      return Response.json({ geminiKey: key, updateSources: sources, updateKey: await Bun.file(join(root, "dist/public-key.pem")).text() });
+      return Response.json({ geminiKey: key, bibleKey: (await Bun.file(join(root, "bible-key.txt")).text().catch(() => "")).trim() || undefined, updateSources: sources, updateKey: await Bun.file(join(root, "dist/public-key.pem")).text() });
     if (rest !== "latest.json" && !rest.startsWith("files/")) return new Response(null, { status: 404 });
     const file = normalize(join(root, "dist", rest));
     if (!file.startsWith(join(root, "dist") + "/") || !(await Bun.file(file).exists())) return new Response(null, { status: 404 });
@@ -49,4 +54,4 @@ Bun.serve({
     return new Response(Bun.file(file));
   },
 });
-console.log(`On the Windows PC: press Start, type PowerShell, open it, paste this and press Enter:\n\n  irm http://${ip}:${PORT}/${token}/i | iex\n\nLeave this running until it says Done. (Ctrl+C stops it.)`);
+console.log(`On the Windows PC: press Start, type PowerShell, open it, paste this and press Enter:\n\n  irm http://${ip}:${PORT}/${token}/i | iex\n\nTablet app: http://${ip}:${PORT}/tab\n\nLeave this running until it says Done. (Ctrl+C stops it.)`);

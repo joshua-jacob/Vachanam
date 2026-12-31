@@ -1,0 +1,154 @@
+const Bible = (() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const get = async (path, q) => { const r = await fetch(`/api/bible/${path}?${new URLSearchParams(q)}`); const j = await r.json(); if (j.error) throw new Error(j.error); return j; };
+
+  let S, lang, books = [], at = null, page = null, whole = kept("whole", false), size = kept("size", 32), marks = new Set(kept("marks", [])), hits = [], pick = 0, asked = 0, ready = false;
+  const HELP = [["John", "see all chapters"], ["John 1:14", "one verse"], ["John 1:15-20", "from 15 to 20"], ["John 1:15;20", "only 15 and 20"]];
+
+  const say = (t) => { $("bNote").hidden = !t; $("bNote").textContent = t || ""; };
+  const label = (v) => { const runs = []; for (const n of v) { const r = runs.at(-1); if (r && r.at(-1) === n - 1) r.push(n); else runs.push([n]); } return runs.map((r) => (r.length > 1 ? `${r[0]}-${r.at(-1)}` : r[0])).join(";"); };
+
+  /** Books, then chapters, then verses: one question at a time. */
+  function choose(book, chapter) {
+    $("stage").hidden = true; $("picker").hidden = false; $("help").hidden = false; say("");
+    const grid = (cls, items) => { const g = el("div", "grid " + cls); g.append(...items); return g; };
+    const nums = (n, go) => Array.from({ length: n }, (_, i) => { const b = el("button", "", String(i + 1)); b.onclick = () => go(i + 1); return b; });
+    if (!book) {
+      const make = (old) => grid("books", books.filter((b) => b.old === old).map((b) => { const e = el("button", "", b.name); if (b.native && b.native !== b.name) e.append(el("small", "", b.native)); e.onclick = () => choose(b.id); return e; }));
+      $("picker").replaceChildren(el("h2", "", "Old Testament"), make(true), el("h2", "", "New Testament"), make(false));
+    } else {
+      const b = books.find((x) => x.id === book);
+      if (!chapter && b.chapters.length === 1) chapter = 1;
+      if (!chapter) $("picker").replaceChildren(el("h1", "", `${b.name}: which chapter?`), grid("nums", nums(b.chapters.length, (c) => choose(book, c))));
+      else {
+        const all = el("button", "go", `Show all of ${b.name} ${chapter}`); all.onclick = () => go({ book, chapter });
+        const g = grid("nums", nums(b.chapters[chapter - 1], (v) => go({ book, chapter, verses: [v] })));
+        $("picker").replaceChildren(el("h1", "", `${b.name} ${chapter}: which verse?`), g, all);
+      }
+    }
+    $("ref").focus(); scrollTo(0, 0);
+  }
+
+  async function go(ref) {
+    close(); say("");
+    if (!ref.chapter) { const b = books.find((x) => x.id === ref.book); $("ref").value = b.name + " "; return choose(ref.book); }
+    try { page = await get("chapter", { book: ref.book, chapter: ref.chapter, lang }); } catch (e) { return say(e instanceof TypeError ? "The app did not answer. Please try again." : e.message); }
+    at = { book: ref.book, chapter: ref.chapter, verses: ref.verses && ref.verses.length ? ref.verses.filter((v) => v <= page.verses.length) : null };
+    if (ref.last) at.verses = [page.verses.length];
+    keep("at", at);
+    $("ref").value = page.english + " " + at.chapter + (at.verses ? ":" + label(at.verses) : "");
+    $("picker").hidden = $("help").hidden = true; $("stage").hidden = false;
+    draw(true);
+  }
+
+  function draw(move) {
+    const only = at.verses && !whole, name = S.bibles.find((l) => l.code === lang);
+    const refs = at.chapter + (only ? ":" + label(at.verses) : "");
+    const top = el("div", "pair top"), a = el("div", "", `${page.english} ${refs} `), b = el("div", "", `${page.native} ${refs} `);
+    a.append(el("small", "", page.version)); b.append(el("small", "", name.name)); b.dir = name.rtl ? "rtl" : "ltr"; top.append(a, b);
+    const cell = (c, n, dir) => { const d = el("div"); d.dir = dir; d.append(el("sup", "", String(n))); d.append(c.text ? document.createTextNode(c.text) : el("i", "", c.joined ? `(with verse ${c.joined})` : "(not in this Bible)")); return d; };
+    const rows = page.verses.filter((v) => !only || at.verses.includes(v.n)).map((v) => {
+      const key = `${at.book}.${at.chapter}.${v.n}`, r = el("button", "verse" + (marks.has(key) ? " marked" : "") + (at.verses && !only && at.verses.includes(v.n) ? " here" : ""));
+      r.dataset.n = v.n; r.setAttribute("aria-pressed", marks.has(key)); r.title = "Click to highlight";
+      r.append(cell(v.en, v.n, "ltr"), cell(v.other, v.n, name.rtl ? "rtl" : "ltr"));
+      r.onclick = () => { marks.has(key) ? marks.delete(key) : marks.add(key); keep("marks", [...marks]); draw(); };
+      return r;
+    });
+    $("pages").replaceChildren(top, ...rows);
+    $("pages").style.setProperty("--size", size + "px");
+    $("only").hidden = $("whole").hidden = !at.verses;
+    $("only").className = whole ? "" : "on"; $("whole").className = whole ? "on" : "";
+    $("unmark").hidden = !page.verses.some((v) => marks.has(`${at.book}.${at.chapter}.${v.n}`));
+    $("cite").textContent = `Click a verse to highlight it in both languages. ${page.version}: ${page.copyright} `;
+    if (page.version === "NKJV") { const l = el("a", "", "Scripture provided by API.Bible"); l.href = "https://api.bible"; l.target = "_blank"; $("cite").append(l); }
+    $("cite").append(` ${name.name}: ${name.source}.`);
+    say(page.missing ? `The ${name.name} Bible we have only includes the New Testament.` : page.why === "offline" ? "The NKJV needs the internet for this chapter, so the older King James is showing for now." : page.why === "refused" ? "The NKJV key is not working, so the older King James is showing. Please tell Joshua." : "");
+    if (move) {
+      const target = !only && at.verses && $("pages").querySelector(`[data-n="${at.verses[0]}"]`);
+      if (target) target.scrollIntoView({ block: "center" });
+      else document.fullscreenElement ? $("stage").scrollTo(0, 0) : scrollTo(0, 0);
+    }
+  }
+
+  function step(d) {
+    if (!at || $("stage").hidden) return;
+    const b = books.findIndex((x) => x.id === at.book);
+    const chapter = (last) => {
+      const c = at.chapter + d;
+      if (c >= 1 && c <= page.chapters) return { book: at.book, chapter: c };
+      const n = books[b + d];
+      return n && { book: n.id, chapter: d > 0 ? 1 : n.chapters.length };
+    };
+    if (!at.verses || whole) { const c = chapter(); return c && go(c); }
+    // Move by as many verses as are showing.
+    const n = at.verses.length, from = d > 0 ? at.verses.at(-1) + 1 : at.verses[0] - n;
+    if (d > 0 && from > page.verses.length) { const c = chapter(); return c && go({ ...c, verses: Array.from({ length: n }, (_, i) => i + 1) }); }
+    if (d < 0 && at.verses[0] === 1) { const c = chapter(); return c && go({ ...c, last: true }); }
+    go({ ...at, verses: Array.from({ length: n }, (_, i) => Math.max(1, from) + i).filter((v) => d > 0 || v < at.verses[0]) });
+  }
+
+  // --- search box ---
+  const close = () => { $("hits").hidden = true; $("ref").setAttribute("aria-expanded", "false"); };
+  function list(note) {
+    $("hits").replaceChildren(...hits.map((h, i) => { const b = el("button", i === pick ? "at" : ""); b.setAttribute("role", "option"); b.append(el("b", "", h.label), el("small", "", h.hint || "")); b.onclick = () => go(h); return b; }), ...(note ? [el("p", "soft", note)] : []));
+    $("hits").hidden = !hits.length && !note; $("ref").setAttribute("aria-expanded", String(!$("hits").hidden));
+    const now = $("hits").children[pick]; if (now) now.scrollIntoView({ block: "nearest" });
+  }
+  async function look() {
+    const q = $("ref").value, me = ++asked;
+    if (!q.trim()) { hits = []; return close(); }
+    const r = await get("find", { q, lang }).catch(() => null);
+    if (me !== asked || !r) return false;
+    hits = r.hits; pick = 0; list(r.note);
+    return true;
+  }
+  let wait;
+  $("ref").addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(look, 90); });
+  $("ref").addEventListener("focus", () => $("ref").select());
+  $("ref").addEventListener("keydown", async (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (hits.length) { pick = (pick + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length; list(); } }
+    else if (e.key === "Escape") close();
+    else if (e.key === "Enter") { clearTimeout(wait); const p = pick, open = !$("hits").hidden; if (!open || !hits.length) await look(); else { const q = hits[p]; await look(); if (q && hits[p] && hits[p].label === q.label) pick = p; } if (hits[pick]) { go(hits[pick]); $("ref").blur(); } }
+    // Tab fills in what is highlighted, so he can go on typing the chapter.
+    else if (e.key === "Tab" && !$("hits").hidden && hits[pick]) { e.preventDefault(); $("ref").value = hits[pick].label + (hits[pick].chapter ? "" : " "); look(); }
+  });
+  addEventListener("click", (e) => { if (!e.target.closest(".box")) close(); });
+  addEventListener("keydown", (e) => { if ($("bible").hidden || e.target.closest("input,select")) return; if (e.key === "ArrowRight" || e.key === "PageDown" && document.fullscreenElement) step(1); else if (e.key === "ArrowLeft") step(-1); });
+
+  $("booksBtn").onclick = () => { $("ref").value = ""; close(); choose(); };
+  $("prevB").onclick = () => step(-1); $("nextB").onclick = () => step(1);
+  $("only").onclick = () => { whole = false; keep("whole", whole); draw(true); };
+  $("whole").onclick = () => { whole = true; keep("whole", whole); draw(true); };
+  $("unmark").onclick = () => { for (const v of page.verses) marks.delete(`${at.book}.${at.chapter}.${v.n}`); keep("marks", [...marks]); draw(); };
+  const resize = (d) => { size = Math.max(20, Math.min(96, size + d)); keep("size", size); draw(); };
+  $("smaller").onclick = () => resize(-4); $("bigger").onclick = () => resize(4);
+  let awake;
+  $("full").onclick = () => $("stage").requestFullscreen();
+  $("unfull").onclick = () => document.exitFullscreen();
+  // Do not let the laptop dim in the middle of a meeting.
+  document.addEventListener("fullscreenchange", async () => { if (document.fullscreenElement) awake = await navigator.wakeLock?.request("screen").catch(() => null); else awake?.release(); });
+  $("bLang").onchange = async () => {
+    lang = $("bLang").value;
+    fetch("/api/bible-language", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang }) });
+    books = await get("books", { lang });
+    if (at && !$("stage").hidden) go(at); else choose();
+  };
+
+  return {
+    async open(state) {
+      S = state;
+      if (ready) return;
+      ready = true;
+      lang = S.settings.bible || (S.bibles.some((l) => l.code === S.settings.lang) ? S.settings.lang : "ml");
+      $("bLang").replaceChildren(...S.bibles.map((l) => { const o = el("option", "", `${l.name}  ${l.native}`); o.value = l.code; return o; }));
+      $("bLang").value = lang;
+      $("help").replaceChildren(el("span", "soft", "You can type:"), ...HELP.map(([t, h]) => { const b = el("button"); b.append(el("b", "", t), h); b.onclick = async () => { $("ref").value = t; $("ref").focus(); await look(); if (hits[0]) go(hits[0]); }; return b; }));
+      try { books = await get("books", { lang }); } catch { ready = false; return say("The Bible could not be opened. Please press Bible again."); }
+      const last = kept("at", null);
+      if (last) go(last); else choose();
+    },
+  };
+})();

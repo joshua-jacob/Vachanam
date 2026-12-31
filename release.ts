@@ -26,7 +26,11 @@ await rm(next, { recursive: true, force: true });
 await mkdir(files, { recursive: true });
 await cp(join(root, "assets/ffmpeg"), join(files, "ffmpeg"), { recursive: true });
 await cp(join(root, "assets/fonts"), join(files, "fonts"), { recursive: true });
+await cp(join(root, "assets/bibles"), join(files, "bibles"), { recursive: true });
+await cp(join(root, "assets/tools"), join(files, "tools"), { recursive: true });
 await cp(join(root, "assets/app.ico"), join(files, "app.ico"));
+// A new name, because Windows remembers the old picture for the old one.
+await cp(join(root, "assets/app.ico"), join(files, "vachanam.ico"));
 const exe = join(files, "VideoCaptions.exe");
 const built = Bun.spawnSync(["bun", "build", "--compile", "--target=bun-windows-x64-baseline", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig", join(root, "src/main.ts"), "--outfile", exe], { stdout: "inherit", stderr: "inherit" });
 if (built.exitCode) process.exit(1);

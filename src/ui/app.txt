@@ -1,0 +1,140 @@
+const $ = (id) => document.getElementById(id);
+const STEPS = ["Download from YouTube", "Take out the sound", "Listen to the speech", "Write the captions", "Make the new video"];
+let S, chosen = null, lang = null, tab = "captions", version = null, misses = 0, note = "", copying = "";
+
+const post = async (path, body) => {
+  const r = await fetch("/api/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+};
+/** Run a click; whatever goes wrong is said in the bar at the bottom. */
+const on = (el, fn) => el.addEventListener("click", async () => {
+  note = "";
+  try { await fn(); } catch (e) { note = e instanceof TypeError ? "The app did not answer. Please try again." : e.message; }
+  await tick();
+});
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+const found = () => {
+  const q = $("search").value.trim().toLowerCase();
+  return S.languages.filter((l) => [l.name, l.native, l.also || ""].some((n) => n.toLowerCase().includes(q)));
+};
+function langButtons() {
+  const list = found();
+  $("noLang").hidden = list.length > 0;
+  $("langs").replaceChildren(...list.map((l) => {
+    const b = el("button", "lang" + (l.code === lang ? " on" : ""));
+    b.setAttribute("aria-pressed", l.code === lang);
+    b.append(el("b", "", l.native), el("small", "", l.name === l.native ? "" : l.name));
+    on(b, () => { lang = l.code; langButtons(); });
+    return b;
+  }));
+}
+/** x is { path, name } from the computer, or { link, id, name } from YouTube. */
+function choose(x) {
+  chosen = x; note = "";
+  if (x) $("cPic").src = x.id ? `https://i.ytimg.com/vi/${x.id}/mqdefault.jpg` : "/api/thumb?path=" + encodeURIComponent(x.path);
+  $("cName").textContent = x ? x.name : ""; $("link").value = "";
+}
+const isLink = (t) => /(youtube\.com|youtu\.be)\//i.test(t);
+async function useLink(text) {
+  if (!text.trim()) throw new Error("There is nothing to paste yet. In YouTube press Share, then Copy link.");
+  copying = "Looking at the YouTube link…"; draw();
+  try { choose(await post("link", { link: text })); } finally { copying = ""; }
+}
+function draw() {
+  const j = S.job, up = S.updating && !S.updating.error;
+  const show = up ? "updating" : tab !== "captions" ? tab : j ? (j.state === "working" ? "working" : j.state) : "home";
+  for (const id of ["gone", "home", "working", "done", "failed", "updating", "bible", "tablet"]) $(id).hidden = id !== show;
+  for (const b of document.querySelectorAll("[data-tab]")) b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+  document.querySelector("[data-tab=captions]").textContent = j && j.state === "working" && tab !== "captions" ? `Captions ${Math.floor(j.progress.percent)}%` : "Captions";
+  $("main").style.maxWidth = tab === "captions" ? "" : "none"; $("main").style.paddingBottom = tab === "captions" ? "" : "20px";
+  $("news").hidden = !(show === "home" && (S.update || S.updating?.error));
+  $("newsText").textContent = S.updating?.error || (S.update ? "A new version of this app is ready. " + S.update.notes : "");
+  $("outPath").textContent = "\u200e" + S.settings.output; $("outPath").title = S.settings.output; $("ver").textContent = "Version " + S.version;
+  // The last step happens on this computer, so it does not matter there.
+  const off = !S.online && (show === "home" || (show === "working" && j.progress.step < S.job.steps));
+  $("offline").hidden = !off;
+  $("offText").textContent = show === "working" ? "Your work is saved. It will carry on by itself when the Wi-Fi is back." : "Press the button, choose your Wi-Fi, and press Connect.";
+  if (up) $("uFill").style.width = S.updating.percent + "%";
+  if (show === "home") {
+    const l = S.languages.find((x) => x.code === lang);
+    $("goBtn").disabled = !!copying || !chosen || !l || off;
+    $("need").className = note ? "bad" : "";
+    $("sources").hidden = !!chosen; $("chosen").hidden = !chosen;
+    $("need").textContent = note || (copying ? copying : !chosen ? "First, choose a video." : !l ? "Now choose a language." : off ? "Connect to the Wi-Fi first. This button will then work." : `${chosen.name} → ${l.name} captions`);
+  }
+  if (j && show === "working") {
+    const p = j.progress, n = Math.floor(p.percent);
+    $("wName").textContent = j.name; $("fill").style.width = n + "%"; $("pct").textContent = n + "%"; $("track").setAttribute("aria-valuenow", n);
+    $("msg").textContent = `Step ${p.step} of ${j.steps}: ${p.message}`; const m = Math.floor((Date.now() - j.since) / 60000);
+    $("detail").textContent = j.waiting || [p.detail, p.left ? p.left[0].toUpperCase() + p.left.slice(1) + " left" : m > 0 ? `Working for ${m} minute${m > 1 ? "s" : ""} so far` : ""].filter(Boolean).join(" · ");
+    if (j.waiting) $("msg").textContent = "Waiting";
+    $("plug").hidden = !j.battery;
+    $("steps").replaceChildren(...STEPS.slice(5 - j.steps).map((s, i) => { const d = i + 1 < p.step; const li = el("li", d ? "done" : i + 1 === p.step ? "now" : ""); li.append(el("i", "", d ? "✓" : String(i + 1)), el("span", "", s)); return li; }));
+    document.title = n + "% – Vachanam";
+  } else document.title = show === "done" ? "Ready – Vachanam" : "Vachanam";
+  if (show === "done") $("dName").textContent = j.result.video;
+  if (show === "failed") $("fMsg").textContent = note || j.error;
+}
+async function tick() {
+  try {
+    S = await (await fetch("/api/state")).json();
+    misses = 0;
+  } catch {
+    // While updating, the app restarts, so a short silence is expected.
+    if (++misses > (S && S.updating ? 40 : 5)) { for (const s of document.querySelectorAll("main>section")) s.hidden = s.id !== "gone"; $("news").hidden = document.querySelector("nav").hidden = true; }
+    return;
+  }
+  if (version && version !== S.version) return location.reload();
+  if (!version) { version = S.version; lang = S.settings.lang || null; langButtons(); }
+  draw();
+}
+$("search").addEventListener("input", langButtons);
+$("search").addEventListener("keydown", (e) => {
+  const list = found();
+  if (e.key === "Enter" && list.length === 1) { lang = list[0].code; langButtons(); draw(); }
+});
+on($("allBtn"), () => { $("search").value = ""; langButtons(); });
+for (const b of document.querySelectorAll("[data-tab]")) on(b, () => { tab = b.dataset.tab; scrollTo(0, 0); if (tab === "bible") Bible.open(S); Tablet.active(tab === "tablet", S); });
+on($("openOut"), () => post("open-output"));
+on($("changeOut"), () => post("folder"));
+on($("otherBtn"), () => choose(null));
+on($("pasteBtn"), async () => {
+  let text = $("link").value;
+  if (!text.trim()) try { text = await navigator.clipboard.readText(); } catch { throw new Error("Click in the YouTube link box, then hold Ctrl and press V."); }
+  await useLink(text);
+});
+$("link").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pasteBtn").click(); });
+// Ctrl+V anywhere on this page, or straight into the box.
+addEventListener("paste", (e) => {
+  const text = e.clipboardData.getData("text");
+  if ($("home").hidden || !isLink(text)) return;
+  e.preventDefault(); $("link").value = text; $("pasteBtn").click();
+});
+on($("wifiBtn"), () => post("wifi"));
+for (const b of document.querySelectorAll("[data-new]")) on(b, async () => { await post("clear"); choose(null); $("search").value = ""; langButtons(); scrollTo(0, 0); });
+on($("findBtn"), async () => { const f = await post("pick"); if (f.path) choose(f); });
+on($("goBtn"), async () => { await post("start", { path: chosen.path, link: chosen.link, name: chosen.name, lang }); scrollTo(0, 0); });
+on($("againBtn"), () => post("start", { path: S.job.link ? "" : S.job.file, link: S.job.link, name: S.job.name, lang: S.job.lang }));
+on($("watchBtn"), () => post("watch")); on($("revealBtn"), () => post("reveal"));
+on($("stopBtn"), () => { $("sure").hidden = false; $("stopBtn").hidden = true; });
+const calm = () => { $("sure").hidden = true; $("stopBtn").hidden = false; };
+on($("stopNo"), calm); on($("stopYes"), async () => { calm(); await post("cancel"); });
+on($("updateBtn"), () => post("update"));
+addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("drag"); });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drag"); });
+addEventListener("drop", async (e) => {
+  e.preventDefault(); document.body.classList.remove("drag");
+  const f = e.dataTransfer.files[0], dropped = e.dataTransfer.getData("text");
+  if (!f && isLink(dropped) && !$("home").hidden) { $("link").value = dropped; return $("pasteBtn").click(); }
+  if (!f || copying || $("home").hidden) return;
+  copying = "Bringing in your video…"; note = ""; draw();
+  try {
+    const j = await (await fetch("/api/drop?name=" + encodeURIComponent(f.name), { method: "POST", body: f })).json();
+    if (j.error) note = j.error; else choose(j);
+  } catch { note = "That video could not be brought in. Please try the Find button instead."; }
+  copying = ""; await tick();
+});
+tick(); setInterval(tick, 1000);

@@ -4,10 +4,19 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { PlainError, WaitError } from "./gemini";
 import { LANGUAGES } from "./languages";
-import { makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
-import { onBattery, openFile, openWifi, openWindow, pickFolder, pickVideo, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
+import { BIBLE_LANGUAGES, makeBible } from "./bible";
+import { ensureFolder, howLong, makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
+import { onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
 import { findUpdate, installUpdate } from "./update";
-import page from "./ui.html" with { type: "text" };
+import qrcode from "qrcode-generator";
+import { makeTablet } from "./tablet";
+import { aboutVideo, download, youtubeId } from "./youtube";
+import page from "./ui/index.html" with { type: "text" };
+import css from "./ui/style.css" with { type: "text" };
+import appJs from "./ui/app.txt" with { type: "text" };
+import bibleJs from "./ui/bible.txt" with { type: "text" };
+import tabletJs from "./ui/tablet.txt" with { type: "text" };
+import logo from "../assets/logo.svg" with { type: "text" };
 import { VERSION } from "./version";
 
 const PORT = Number(process.env.CAPTIONS_PORT ?? 47811);
@@ -20,6 +29,11 @@ const TOOLS: Tools = WIN
   ? { ffmpeg: join(ROOT, "ffmpeg", "ffmpeg.exe"), ffprobe: join(ROOT, "ffmpeg", "ffprobe.exe"), fonts: join(ROOT, "fonts") }
   : { ffmpeg: "ffmpeg", ffprobe: "ffprobe", fonts: join(ROOT, "assets", "fonts") };
 const VIDEO = new Set([".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".3gp", ".wmv", ".mpg", ".mpeg", ".ts", ".flv"]);
+
+const DEV = join(ROOT, "assets");
+const YT = WIN
+  ? { tool: join(ROOT, "tools", "yt-dlp.exe"), js: process.execPath, js2: join(ROOT, "tools", "qjs.exe"), ffmpeg: join(ROOT, "ffmpeg") }
+  : { tool: process.env.CAPTIONS_YTDLP ?? "yt-dlp", js: process.execPath, ffmpeg: "/opt/homebrew/bin" };
 
 mkdirSync(WORK, { recursive: true });
 if (WIN) {
@@ -42,8 +56,8 @@ if (!process.argv.includes("--updated")) {
   }
 }
 
-type Config = { geminiKey?: string; updateSources?: string[]; updateKey?: string };
-type Settings = { input: string; output: string; lang?: string };
+type Config = { geminiKey?: string; bibleKey?: string; updateSources?: string[]; updateKey?: string };
+type Settings = { input: string; output: string; lang?: string; bible?: string };
 const loadJson = async (f: string) => ((await Bun.file(f).exists()) ? Bun.file(f).json().catch(() => ({})) : {});
 const config: Config = await loadJson(join(DATA, "config.json"));
 const settingsFile = join(DATA, "settings.json");
@@ -55,7 +69,10 @@ const saveSettings = async () => {
   await rename(settingsFile + ".tmp", settingsFile);
 };
 
-type Job = { file: string; lang: string; state: "working" | "done" | "failed"; progress: Progress; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
+const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"), cache: join(DATA, "nkjv"), key: config.bibleKey });
+const tablet = makeTablet(join(DATA, "tablet.json"), process.env.CAPTIONS_TABLET);
+
+type Job = { file: string; link?: string; title: string; lang: string; state: "working" | "done" | "failed"; progress: Omit<Progress, "step"> & { step: number }; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
 let job: Job | null = null;
 let update: Awaited<ReturnType<typeof findUpdate>> = null;
 let updating: { percent: number; error?: string } | null = null;
@@ -79,17 +96,19 @@ void (async () => {
 const jobFile = join(DATA, "job.json");
 const remember = async () => {
   if (!job) return rm(jobFile, { force: true });
-  const { file, lang, state, result, error } = job;
-  await Bun.write(jobFile + ".tmp", JSON.stringify({ file, lang, state, result, error }));
+  const { file, link, title, lang, state, result, error } = job;
+  await Bun.write(jobFile + ".tmp", JSON.stringify({ file, link, title, lang, state, result, error }));
   await rename(jobFile + ".tmp", jobFile);
 };
 
-async function start(file: string, code: string) {
+async function start(from: { file?: string; link?: string; title?: string }, code: string) {
   const lang = LANGUAGES.find((l) => l.code === code);
   if (!lang) throw new PlainError("Please choose a language.");
   if (job?.state === "working") throw new PlainError("Another video is still being made. Please wait for it to finish.");
   if (updating && !updating.error) throw new PlainError("The app is updating. Please wait a moment.");
-  const me: Job = { file, lang: code, state: "working", progress: { step: 1, percent: 0, message: "Starting" }, since: Date.now(), stop: new AbortController() };
+  const link = from.link ? (youtubeId(from.link) ?? undefined) : undefined;
+  if (!link && !from.file) throw new PlainError("Please choose a video first.");
+  const me: Job = { file: from.file ?? "", link, title: from.title || (from.file ? basename(from.file, extname(from.file)) : "YouTube video"), lang: code, state: "working", progress: { step: 1, percent: 0, message: "Starting" }, since: Date.now(), stop: new AbortController() };
   job = me;
   settings.lang = code;
   await saveSettings();
@@ -102,7 +121,13 @@ async function start(file: string, code: string) {
     if (!config.geminiKey) throw new PlainError("The AI key is missing. Please ask Joshua to add it.");
     for (;;) {
       try {
-        me.result = await makeCaptions({ file, lang, outDir: settings.output, workRoot: WORK, key: config.geminiKey, tools: TOOLS, signal: me.stop.signal, report: (p) => ((me.progress = p), (me.waiting = undefined)) });
+        // A link has one extra step in front, which gets the first quarter of the bar.
+        const share = link ? 25 : 0;
+        if (link)
+          me.file = await download(link, { ...YT, dir: join(WORK, "youtube"), toolDir: join(DATA, "tools"), signal: me.stop.signal,
+            report: (p, detail, left) => { me.progress = { step: 1, percent: (p * share) / 100, message: "Downloading from YouTube", detail, left: left && `download: ${left}` }; me.waiting = undefined; } }, howLong);
+        me.result = await makeCaptions({ file: me.file, lang, outDir: settings.output, workRoot: WORK, key: config.geminiKey, tools: TOOLS, signal: me.stop.signal,
+          report: (p) => { me.progress = { ...p, step: p.step + (link ? 1 : 0), percent: share + (p.percent * (100 - share)) / 100 }; me.waiting = undefined; } });
         break;
       } catch (e) {
         if (!(e instanceof WaitError)) throw e;
@@ -134,18 +159,6 @@ async function start(file: string, code: string) {
   }
 }
 
-async function videos() {
-  const names = await readdir(settings.input).catch(() => null);
-  if (!names) return { missing: true, list: [] };
-  const list = [];
-  for (const n of names) {
-    if (n.startsWith(".") || !VIDEO.has(extname(n).toLowerCase())) continue;
-    const s = await stat(join(settings.input, n)).catch(() => null);
-    if (s?.isFile()) list.push({ path: join(settings.input, n), name: basename(n, extname(n)), at: s.mtimeMs });
-  }
-  return { missing: false, list: list.sort((a, b) => b.at - a.at).slice(0, 60) };
-}
-
 let thumbs = Promise.resolve();
 async function thumb(path: string) {
   const s = await stat(path);
@@ -173,8 +186,11 @@ const state = () => ({
   version: VERSION,
   online,
   settings,
+  tabletApp: config.updateSources?.at(-1) ? new URL("/tab", config.updateSources.at(-1)).href : null,
+  bibles: BIBLE_LANGUAGES,
+  nkjv: !!config.bibleKey,
   languages: LANGUAGES.map(({ code, name, native, also }) => ({ code, name, native, also })),
-  job: job && { file: job.file, name: basename(job.file, extname(job.file)), lang: job.lang, state: job.state, progress: job.progress, waiting: job.waiting, since: job.since, battery: battery && job.state === "working", error: job.error, result: job.result },
+  job: job && { file: job.file, name: job.title, link: job.link && `https://youtu.be/${job.link}`, steps: job.link ? 5 : 4, lang: job.lang, state: job.state, progress: job.progress, waiting: job.waiting, since: job.since, battery: battery && job.state === "working", error: job.error, result: job.result },
   update: update && { version: update.manifest.version, notes: update.manifest.notes },
   updating,
 });
@@ -183,7 +199,20 @@ async function api(req: Request, url: URL): Promise<Response> {
   const path = url.pathname.slice(5);
   if (req.method === "GET") {
     if (path === "state") return Response.json(state());
-    if (path === "videos") return Response.json(await videos());
+    const q = (k: string) => url.searchParams.get(k) ?? "";
+    if (path === "bible/books") return Response.json(await bible.books(q("lang")));
+    if (path === "bible/find") return Response.json(await bible.find(q("q").slice(0, 200), q("lang")));
+    if (path === "bible/chapter") return Response.json(await bible.chapter(q("book"), Number(q("chapter")), q("lang")));
+    if (path === "tablet") return Response.json(tablet.state());
+    if (path === "tablet/stream") return tablet.stream(req.signal);
+    if (path === "tablet/qr") {
+      const at = state().tabletApp;
+      if (!at) return new Response(null, { status: 404 });
+      const code = qrcode(0, "M");
+      code.addData(at);
+      code.make();
+      return new Response(code.createSvgTag({ cellSize: 6, margin: 12, scalable: true }), { headers: { "Content-Type": "image/svg+xml" } });
+    }
     if (path === "thumb") return new Response(await thumb(url.searchParams.get("path") ?? ""), { headers: { "Cache-Control": "max-age=86400" } });
     return new Response(null, { status: 404 });
   }
@@ -202,19 +231,41 @@ async function api(req: Request, url: URL): Promise<Response> {
   switch (path) {
     case "pick": {
       const file = await pickVideo(settings.input);
+      if (file) {
+        // Next time, start looking where he last found one.
+        settings.input = dirname(file);
+        await saveSettings();
+      }
       return Response.json(file ? { path: file, name: basename(file, extname(file)) } : {});
     }
     case "folder": {
-      const which = body.which === "output" ? "output" : "input";
-      const dir = await pickFolder(settings[which], which === "input" ? "Where are your videos?" : "Where should finished videos go?");
+      const dir = await pickFolder(settings.output, "Where should finished videos go?");
       if (dir) {
-        settings[which] = dir;
+        settings.output = dir;
         await saveSettings();
       }
       return Response.json(state());
     }
+    case "open-output":
+      await ensureFolder(settings.output);
+      openFolder(settings.output);
+      return Response.json({});
+    case "link": {
+      const id = youtubeId(body.link ?? "");
+      if (!id) throw new PlainError("That is not a YouTube video link. In YouTube press Share, then Copy link, and paste it here.");
+      return Response.json({ link: `https://youtu.be/${id}`, id, name: await aboutVideo(id) });
+    }
+    case "bible-language":
+      if (BIBLE_LANGUAGES.some((l) => l.code === body.lang)) {
+        settings.bible = body.lang;
+        await saveSettings();
+      }
+      return Response.json({});
+    case "pair":
+      await tablet.pair(body.code ?? "");
+      return Response.json({});
     case "start":
-      void start(body.path ?? "", body.lang ?? "").catch((e) => console.error(e));
+      void start({ file: body.path, link: body.link, title: body.name }, body.lang ?? "").catch((e) => console.error(e));
       return Response.json({});
     case "cancel":
       job?.stop.abort();
@@ -257,6 +308,15 @@ async function api(req: Request, url: URL): Promise<Response> {
   return new Response(null, { status: 404 });
 }
 
+const ASSETS: Record<string, [string, string]> = {
+  "/": ["text/html", page as unknown as string],
+  "/style.css": ["text/css", css as unknown as string],
+  "/app.js": ["text/javascript", appJs as unknown as string],
+  "/bible.js": ["text/javascript", bibleJs as unknown as string],
+  "/tablet.js": ["text/javascript", tabletJs as unknown as string],
+  "/logo.svg": ["image/svg+xml", logo as unknown as string],
+};
+
 const listen = () =>
   Bun.serve({
     hostname: "127.0.0.1",
@@ -271,7 +331,8 @@ const listen = () =>
         return new Response(null, { status: 403 });
       seen = Date.now();
       if (url.pathname === "/") void checkUpdate();
-      if (url.pathname === "/") return new Response(page as unknown as string, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      const asset = ASSETS[url.pathname];
+      if (asset) return new Response(asset[1], { headers: { "Content-Type": `${asset[0]}; charset=utf-8`, "Cache-Control": "no-store" } });
       if (!url.pathname.startsWith("/api/")) return new Response(null, { status: 404 });
       try {
         return await api(req, url);
@@ -296,9 +357,9 @@ if (!process.argv.includes("--updated") && !process.env.CAPTIONS_NO_WINDOW) open
 
 // Pick up whatever was going on when the app last stopped.
 const last = await loadJson(jobFile);
-if (last.file && !job) {
-  if (last.state === "working") void start(last.file, last.lang).catch((e) => console.error(e));
-  else job = { ...last, progress: { step: 4, percent: 100, message: "" }, since: Date.now(), stop: new AbortController() };
+if ((last.file || last.link) && !job) {
+  if (last.state === "working") void start({ file: last.link ? undefined : last.file, link: last.link && `https://youtu.be/${last.link}`, title: last.title }, last.lang).catch((e) => console.error(e));
+  else job = { title: basename(last.file, extname(last.file)), ...last, progress: { step: 4, percent: 100, message: "" }, since: Date.now(), stop: new AbortController() };
 }
 
 void checkUpdate();
@@ -317,6 +378,7 @@ void (async () => {
       if (s && Date.now() - s.mtimeMs > 14 * 86400_000) await rm(join(dir, n), { recursive: true, force: true });
     }
   if (!WIN) return;
+  await renameShortcuts(ROOT);
   await Bun.sleep(5000);
   for (const dir of [ROOT, join(ROOT, "ffmpeg"), join(ROOT, "fonts")])
     for (const n of await readdir(dir).catch(() => [])) if (n.endsWith(".old")) await rm(join(dir, n), { force: true }).catch(() => {});

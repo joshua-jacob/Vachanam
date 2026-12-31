@@ -45,6 +45,15 @@ export function openWifi() {
   if (WIN) void ps(`Start-Process 'ms-availablenetworks:'`);
   else Bun.spawn(["open", "x-apple.systempreferences:com.apple.wifi-settings-extension"]);
 }
+export function openFolder(path: string) {
+  if (WIN) void ps(`Start-Process explorer.exe -ArgumentList ('"'+$env:OPEN_PATH+'"')`, { OPEN_PATH: path });
+  else Bun.spawn(["open", path]);
+}
+/** The app used to be called Video Captions: give the desktop and Start menu icons the new name once. */
+export async function renameShortcuts(root: string) {
+  if (!WIN) return;
+  await ps(`$sh=New-Object -ComObject WScript.Shell;foreach($p in 'Desktop','Programs'){$d=[Environment]::GetFolderPath($p);$old=Join-Path $d 'Video Captions.lnk';if(Test-Path -LiteralPath $old){$s=$sh.CreateShortcut((Join-Path $d 'Vachanam.lnk'));$s.TargetPath=Join-Path $env:APP_ROOT 'VideoCaptions.exe';$s.WorkingDirectory=$env:APP_ROOT;$s.IconLocation=(Join-Path $env:APP_ROOT 'vachanam.ico');$s.Save();Remove-Item -LiteralPath $old}}`, { APP_ROOT: root });
+}
 export function showInFolder(path: string) {
   if (WIN) void ps(`Start-Process explorer.exe -ArgumentList ('/select,"'+$env:OPEN_PATH+'"')`, { OPEN_PATH: path });
   else Bun.spawn(["open", "-R", path]);
