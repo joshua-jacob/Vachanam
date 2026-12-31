@@ -65,7 +65,7 @@ const Bible = (() => {
     $("cite").textContent = `Click a verse to highlight it in both languages. ${page.version}: ${page.copyright} `;
     if (page.version === "NKJV") { const l = el("a", "", "Scripture provided by API.Bible"); l.href = "https://api.bible"; l.target = "_blank"; $("cite").append(l); }
     $("cite").append(` ${name.name}: ${name.source}.`);
-    say(page.missing ? `The ${name.name} Bible we have only includes the New Testament.` : page.why === "offline" ? "The NKJV needs the internet for this chapter, so the older King James is showing for now." : page.why === "refused" ? "The NKJV key is not working, so the older King James is showing. Please tell Joshua." : "");
+    say(page.missing ? `The ${name.name} Bible we have only includes the New Testament.` : page.why === "offline" ? "The NKJV needs the internet for this chapter, so the older King James is showing for now." : page.why === "refused" ? "The NKJV key is not working, so the older King James is showing. Check it in Settings." : "");
     if (move) {
       const target = !only && at.verses && $("pages").querySelector(`[data-n="${at.verses[0]}"]`);
       if (target) target.scrollIntoView({ block: "center" });

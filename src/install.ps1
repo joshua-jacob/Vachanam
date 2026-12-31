@@ -48,7 +48,6 @@ try {
   if ($base -like 'http://*') { try { $config = (Invoke-WebRequest "$base/config.json" -UseBasicParsing).Content | ConvertFrom-Json } catch { } }
   if ($env:VACHANAM_KEY) { $config | Add-Member -Force geminiKey $env:VACHANAM_KEY.Trim() }
   if ($env:VACHANAM_BIBLE_KEY) { $config | Add-Member -Force bibleKey $env:VACHANAM_BIBLE_KEY.Trim() }
-  if (-not $config.geminiKey) { $config | Add-Member -Force geminiKey (Read-Host '  Paste the AI key from Joshua, then press Enter').Trim() }
   [IO.File]::WriteAllText($file, ($config | ConvertTo-Json), $utf8)
   $exe = Join-Path $root 'VideoCaptions.exe'
   $shell = New-Object -ComObject WScript.Shell

@@ -65,7 +65,7 @@ async function call(model: string, body: unknown, ctx: Ctx, limitSeconds: number
       continue;
     }
     if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid/i.test(text))
-      throw new PlainError("The AI key is not working. Please ask Joshua to fix it.");
+      throw new PlainError("The AI key is not working. Open Settings to change it, or ask Joshua.");
     if (res.status >= 500) {
       if (last) throw new Unavailable();
       ctx.onWait("The AI is busy. Trying again…");
@@ -75,6 +75,14 @@ async function call(model: string, body: unknown, ctx: Ctx, limitSeconds: number
     if (res.status === 404) throw new Unavailable();
     throw new Error(`${model} ${res.status}: ${text.slice(0, 300)}`);
   }
+}
+
+/** Does Google accept this key? Costs nothing from the daily allowance. */
+export async function checkKey(key: string) {
+  const r = await web(`${BASE.replace(/\/$/, "")}?pageSize=1`, { headers: { "x-goog-api-key": key }, seconds: 20 }).catch(() => null);
+  if (!r) throw new PlainError("Google did not answer. Check the internet and try again.");
+  if (r.status === 429 || r.status >= 500) throw new PlainError("Google is busy. Please try again in a minute.");
+  if (!r.ok) throw new PlainError("Google does not accept that key. Copy it again, all of it, and paste it here.");
 }
 
 const busy = () => new WaitError("The AI is very busy. We will try again in a few minutes. You do not need to do anything.", 3);

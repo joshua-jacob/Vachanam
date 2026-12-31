@@ -41,7 +41,7 @@ li.done{color:var(--ok)}li.done i{background:var(--ok);border-color:var(--ok);co
 body.drag{outline:10px dashed var(--go);outline-offset:-14px}
 @media(prefers-reduced-motion:reduce){.fill{transition:none;animation:none}}
 
-input[type=search],input[type=text]{width:100%;font:inherit;font-size:24px;padding:16px 20px;border:3px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input[type=search],input[type=text],input[type=password]{width:100%;font:inherit;font-size:24px;padding:16px 20px;border:3px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 input:focus{outline:none;border-color:var(--go)}
 select{font:inherit;font-weight:600;min-height:60px;padding:0 16px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
 button.brand{border-color:transparent;background:none;padding:4px 14px 4px 4px;margin-left:-6px}
@@ -109,4 +109,5 @@ button.verse.marked{background:var(--mark)}
 .spin{width:64px;height:64px;flex:none;border:8px solid var(--line);border-top-color:var(--go);border-radius:50%;animation:turn 1s linear infinite}
 @keyframes turn{to{transform:rotate(360deg)}}
 .loading{display:flex;align-items:center;gap:26px;margin:18px 0 34px;font-size:26px}
-dialog{border:0;border-radius:18px;padding:36px;width:min(760px,92vw);color:var(--ink);box-shadow:0 20px 60px #1b1d2a55}dialog::backdrop{background:#1b1d2a88}
+dialog{max-height:92vh;overflow:auto;border:0;border-radius:18px;padding:36px;width:min(760px,92vw);color:var(--ink);box-shadow:0 20px 60px #1b1d2a55}dialog::backdrop{background:#1b1d2a88}
+.keys>div{margin-top:22px}.keys input{flex:1 1 300px;width:auto;font-size:20px;padding:12px 16px}.keys p{margin:8px 0}.keys a{color:var(--go)}

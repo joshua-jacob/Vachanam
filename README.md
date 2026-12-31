@@ -14,7 +14,7 @@ It runs on the PC. The program file is still called VideoCaptions.exe so that ol
 
 ## The NKJV
 Copyrighted, so it is not in this repo. Make a free, non-commercial key at https://api.bible, pick the NKJV as one of its Bibles,
-save the key in `bible-key.txt`, and run the install line on the PC again. Without it the app shows the KJV.
+and add the key in Settings. Without it the app shows the KJV.
 The Indian Bibles are from eBible.org (CC BY-SA); `tools/build-bibles.py` made `assets/bibles`.
 
 ## Other files the build needs
@@ -22,12 +22,12 @@ The Indian Bibles are from eBible.org (CC BY-SA); `tools/build-bibles.py` made `
 Keep `.apk-key.jks`: a tablet app signed with a different key cannot replace the installed one.
 
 ## Sending an update, from anywhere
-Double-click `Send update.command` and type what changed. It tests, builds, signs, and uploads to the public
-`joshua-jacob/vachanam-downloads` releases; every installed copy then shows "Update now". (By hand: `bun run release "…"`, `bun run publish`.)
-The source stays in the private `joshua-jacob/Vachanam`. Nothing secret is in the downloads.
+Double-click `Send update.command` and type what changed. It tests, builds, signs, and uploads to this
+repository's "app" release; every installed copy then shows "Update now". (By hand: `bun run release "…"`, `bun run publish`.)
+This repository is public. Keys are only ever kept on the computer that uses them; never commit one.
 
-Install or repair from anywhere, in PowerShell: `irm https://github.com/joshua-jacob/vachanam-downloads/releases/download/app/install.ps1 | iex`
-- It keeps the keys already on that PC, and asks for the Gemini key on a new one.
+Install or repair from anywhere, in PowerShell: `irm https://github.com/joshua-jacob/Vachanam/releases/download/app/install.ps1 | iex`
+- It keeps the keys already on that PC, and on a new one the key is added in Settings.
 - To change a key, put `$env:VACHANAM_KEY='…';` or `$env:VACHANAM_BIBLE_KEY='…';` in front.
 
 `bun run share` does the same on the home Wi-Fi only, without GitHub.

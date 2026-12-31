@@ -1,6 +1,7 @@
 import { mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { BOOKS } from "./books";
+import { PlainError } from "./gemini";
 import { LANGUAGES } from "./languages";
 import { web } from "./web";
 
@@ -19,6 +20,7 @@ export const BIBLE_LANGUAGES = LANGUAGES.filter((l) => SOURCES[l.code]).map((l) 
 /** Malayalam writes these letters two ways; both must match. */
 const CHILLU: Record<string, string> = { "ൺ": "ണ്", "ൻ": "ന്", "ർ": "ര്", "ൽ": "ല്", "ൾ": "ള്", "ൿ": "ക്" };
 const same = (s: string) => s.normalize("NFC").replace(/[ൺൻർൽൾൿ]/g, (c) => CHILLU[c]!).replace(/[\u200b-\u200d]/g, "").toLowerCase();
+const isNkjv = (b: any) => /^(eng)?NKJV$/i.test(b.abbreviationLocal ?? "") || /^(eng)?NKJV$/i.test(b.abbreviation ?? "") || /new king james/i.test(b.name ?? "");
 const norm = (s: string) => same(s).replace(/[\u200b-\u200d.'’]/g, "").replace(/^(first|1st|i)\s+/, "1 ").replace(/^(second|2nd|ii)\s+/, "2 ").replace(/^(third|3rd|iii)\s+/, "3 ").replace(/^([123])\s*(?=\p{L})/u, "$1 ").replace(/\s+/g, " ").trim();
 
 /** "15-17;20" -> [15,16,17,20]. Dash is "to"; ; or , or & is "and". */
@@ -40,7 +42,7 @@ export const verseText = (v: number[]) => {
   return runs.map((r) => (r.length > 1 ? `${r[0]}-${r.at(-1)}` : r[0])).join(";");
 };
 
-export function makeBible(o: { dir: string; cache: string; key?: string }) {
+export function makeBible(o: { dir: string; cache: string; key: () => string | undefined }) {
   const loaded = new Map<string, Promise<Bible>>();
   const load = (code: string) => {
     if (code !== "kjv" && !SOURCES[code]) throw new Error(`No Bible for ${code}`);
@@ -60,7 +62,7 @@ export function makeBible(o: { dir: string; cache: string; key?: string }) {
   const API = "https://rest.api.bible/v1";
   let nkjvId: Promise<string> | undefined;
   const get = async (path: string) => {
-    const r = await web(API + path, { headers: { "api-key": o.key! }, seconds: 10 });
+    const r = await web(API + path, { headers: { "api-key": o.key()! }, seconds: 10 });
     if (!r.ok) throw new Error(`API.Bible ${r.status}: ${(await r.text()).slice(0, 200)}`);
     return r.json() as Promise<any>;
   };
@@ -72,7 +74,7 @@ export function makeBible(o: { dir: string; cache: string; key?: string }) {
     const saved = age < 30 * 86400_000 ? ((await Bun.file(file).json().catch(() => null)) as (Page & { token?: string }) | null) : null;
     if (saved) return saved;
     nkjvId ??= get("/bibles?language=eng").then((j) => {
-      const b = j.data.find((b: any) => /^(eng)?NKJV$/i.test(b.abbreviationLocal ?? "") || /^(eng)?NKJV$/i.test(b.abbreviation ?? "") || /new king james/i.test(b.name ?? ""));
+      const b = j.data.find(isNkjv);
       if (!b) throw new Error("This API.Bible key does not include the NKJV");
       return b.id as string;
     });
@@ -98,8 +100,8 @@ export function makeBible(o: { dir: string; cache: string; key?: string }) {
     const info = BOOKS.find((b) => b.id === book);
     const fallback = kjv.books[book]?.chapters[n - 1];
     if (!info || !fallback) throw new Error(`No ${book} ${n}`);
-    let english = { verses: fallback, copyright: "King James Version. Public domain." }, version = "KJV", why = o.key ? "" : "nokey";
-    if (o.key)
+    let english = { verses: fallback, copyright: "King James Version. Public domain." }, version = "KJV", why = o.key() ? "" : "nokey";
+    if (o.key())
       try {
         english = await nkjv(book, n);
         version = "NKJV";
@@ -170,7 +172,15 @@ export function makeBible(o: { dir: string; cache: string; key?: string }) {
             if (hits.length < 30 && plain(t).includes(words)) hits.push({ book: b.id, chapter: c + 1, verses: [v + 1], label: `${b.name} ${c + 1}:${v + 1}`, hint: t.length > 90 ? t.slice(0, 90) + "…" : t });
     return { hits, words: true, note: hits.length ? undefined : "Nothing found. Try a book name, like John 3:16." };
   }
-  return { chapter, books, find };
+  /** Try a new API.Bible key before keeping it. */
+  async function checkKey(key: string) {
+    const r = await web(`${API}/bibles?language=eng`, { headers: { "api-key": key }, seconds: 20 }).catch(() => null);
+    if (!r || r.status >= 500) throw new PlainError("API.Bible did not answer. Check the internet and try again.");
+    if (!r.ok) throw new PlainError("API.Bible does not accept that key. Copy it again, all of it, and paste it here.");
+    if (!((await r.json()) as any).data?.some(isNkjv)) throw new PlainError("That key works, but it does not include the NKJV. Add the NKJV to it on the API.Bible website first.");
+    nkjvId = undefined;
+  }
+  return { chapter, books, find, checkKey };
 }
 
 /** API.Bible plain text: "[14] And the Word became flesh…  [15] John bore witness…" */

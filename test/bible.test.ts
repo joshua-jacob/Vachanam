@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { BIBLE_LANGUAGES, makeBible, readNumbered, verseList, verseText } from "../src/bible";
 import { explain, youtubeId } from "../src/youtube";
 
-const b = makeBible({ dir: join(import.meta.dir, "../assets/bibles"), cache: "/nonexistent" });
+const b = makeBible({ dir: join(import.meta.dir, "../assets/bibles"), cache: "/nonexistent", key: () => undefined });
 const first = async (q: string, lang = "ml") => (await b.find(q, lang)).hits[0]?.label;
 
 test("scriptures are understood the way people type them", async () => {

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
-import { PlainError, WaitError } from "./gemini";
+import { checkKey, PlainError, WaitError } from "./gemini";
 import { LANGUAGES } from "./languages";
 import { BIBLE_LANGUAGES, makeBible } from "./bible";
 import { ensureFolder, howLong, makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
@@ -77,7 +77,7 @@ const saveSettings = async () => {
   await rename(settingsFile + ".tmp", settingsFile);
 };
 
-const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"), cache: join(DATA, "nkjv"), key: config.bibleKey });
+const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"), cache: join(DATA, "nkjv"), key: () => config.bibleKey });
 const giveApk = makeGiver(WIN ? join(ROOT, "tablet", "vachanam-tab.apk") : join(DEV, "vachanam-tab.apk"));
 const tablet = makeTablet(join(DATA, "tablet.json"), process.env.CAPTIONS_TABLET);
 
@@ -134,7 +134,7 @@ async function start(from: { file?: string; link?: string; title?: string }, cod
   const watchPower = setInterval(async () => (battery = await onBattery()), 5000);
   battery = await onBattery();
   try {
-    if (!config.geminiKey) throw new PlainError("The AI key is missing. Please ask Joshua to add it.");
+    if (!config.geminiKey) throw new PlainError("The AI key is missing. Open Settings to add it, or ask Joshua.");
     for (;;) {
       try {
         // A link has one extra step in front, which gets the first quarter of the bar.
@@ -204,7 +204,7 @@ const state = () => ({
   netError: online ? "" : netError,
   settings,
   bibles: BIBLE_LANGUAGES,
-  nkjv: !!config.bibleKey,
+  keys: { ai: !!config.geminiKey, bible: !!config.bibleKey },
   languages: LANGUAGES.map(({ code, name, native, also }) => ({ code, name, native, also })),
   job: job && { file: job.file, name: job.title, link: job.link && `https://youtu.be/${job.link}`, steps: job.link ? 5 : 4, lang: job.lang, state: job.state, progress: job.progress, waiting: job.waiting, since: job.since, battery: battery && job.state === "working", error: job.error, result: job.result },
   update: update && { version: update.manifest.version, notes: update.manifest.notes },
@@ -279,6 +279,17 @@ async function api(req: Request, url: URL): Promise<Response> {
         await saveSettings();
       }
       return Response.json({});
+    case "key": {
+      // Tried first, so a wrong paste never replaces a key that works. Kept on this computer only, and never sent back to the screen.
+      const key = (body.key ?? "").trim(), which = body.which === "bible" ? "bibleKey" : "geminiKey";
+      if (!/^[\x21-\x7e]{10,300}$/.test(key)) throw new PlainError("That does not look like a key. Copy it again and paste it here.");
+      await (which === "bibleKey" ? bible.checkKey(key) : checkKey(key));
+      config[which] = key;
+      const file = join(DATA, "config.json");
+      await Bun.write(file + ".tmp", JSON.stringify(config, null, 2));
+      await rename(file + ".tmp", file);
+      return Response.json(state());
+    }
     case "forget":
       await tablet.forget(body.id ?? "");
       return Response.json(await tablet.devices());
