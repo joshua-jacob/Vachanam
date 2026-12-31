@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { PlainError } from "./gemini";
+import { web } from "./web";
 
 /** The video's id, for any of the ways YouTube writes a link; null when it is not one. */
 export function youtubeId(text: string): string | null {
@@ -14,8 +15,8 @@ export function youtubeId(text: string): string | null {
 }
 
 export async function aboutVideo(id: string) {
-  const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
-  if (!r) throw new PlainError("YouTube did not answer. Check the Wi-Fi and try again.");
+  const r = await web(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { seconds: 15 }).catch((e) => (console.error("YouTube title", String(e)), null));
+  if (!r) throw new PlainError("YouTube did not answer. Please press Paste again.");
   if (!r.ok) throw new PlainError("This YouTube video cannot be opened. It may be private or deleted. Please try another link.");
   return ((await r.json()) as { title: string }).title;
 }
@@ -61,7 +62,7 @@ export async function download(id: string, o: O, howLong: (s: number) => string)
 
   const attempt = async (second: boolean) => {
     const p = Bun.spawn(
-      [tool, "--ignore-config", "--no-playlist", "--newline", "--no-warnings", "--windows-filenames", "--trim-filenames", "100", "--no-js-runtimes", "--js-runtimes", second && o.js2 ? `quickjs:${o.js2}` : `bun:${o.js}`,
+      [tool, "--ignore-config", ...(second ? [] : ["--force-ipv4"]), "--no-playlist", "--newline", "--no-warnings", "--windows-filenames", "--trim-filenames", "100", "--no-js-runtimes", "--js-runtimes", second && o.js2 ? `quickjs:${o.js2}` : `bun:${o.js}`,
         "--ffmpeg-location", o.ffmpeg, "-f", "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b", "--merge-output-format", "mp4", "--remux-video", "mp4",
         "--match-filters", "!is_live", "--retries", "20", "--fragment-retries", "20", "--socket-timeout", "20",
         "--progress-template", "download:P|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(progress.eta)s|%(info.vcodec)s",

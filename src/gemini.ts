@@ -1,5 +1,6 @@
 import type { Word } from "./captions";
 import type { Language } from "./languages";
+import { web } from "./web";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 /** Best first. Each has its own free daily allowance, so a used-up one hands over to the next. */
@@ -31,11 +32,12 @@ async function call(model: string, body: unknown, ctx: Ctx, limitSeconds: number
     const last = attempt >= tries;
     let res: Response;
     try {
-      res = await fetch(`${BASE}${model}:generateContent`, {
+      res = await web(`${BASE}${model}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": ctx.key, "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(limitSeconds * 1000)]),
+        signal: ctx.signal,
+        seconds: limitSeconds,
       });
     } catch (e) {
       if (ctx.signal.aborted) throw e;
@@ -44,6 +46,7 @@ async function call(model: string, body: unknown, ctx: Ctx, limitSeconds: number
         ctx.onWait("The AI is slow today. Trying again…");
         continue;
       }
+      console.error("Cannot reach the AI:", String(e));
       // Wi-Fi off, or the laptop just woke up. Keep trying for as long as it takes.
       attempt--;
       ctx.onWait("Waiting for the internet. Nothing is lost, and it will carry on by itself.");

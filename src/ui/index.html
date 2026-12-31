@@ -9,7 +9,7 @@
 </head>
 <body>
 <header><button class="brand" id="homeBtn" aria-label="Vachanam, go to the home screen"><img src="/logo.svg" alt=""><b>Vachanam</b></button>
-<nav aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="tablet">Tablet</button></nav></header>
+<nav aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="tablet">Tablet</button><button id="setBtn">⚙ Settings</button></nav></header>
 <div class="news off" id="offline" role="alert" hidden><p><b>There is no internet.</b> <span id="offText"></span></p><button id="wifiBtn">Connect to Wi-Fi</button></div>
 <div class="news" id="news" hidden><p id="newsText"></p><button id="updateBtn">Update now</button></div>
 <main id="main">
@@ -17,6 +17,8 @@
 
   <section id="home" hidden>
     <h1>1. Choose your video</h1>
+    <p id="oops" class="bad" role="alert" hidden></p>
+    <div class="panel loading" id="loading" role="status" hidden><span class="spin"></span><b id="loadText"></b></div>
     <div class="sources" id="sources">
       <div class="source"><h2>From this computer</h2><p class="soft">Or drag a video into this window.</p><div class="row"><button id="findBtn">Choose a video</button></div></div>
       <div class="source"><h2>From YouTube</h2><p class="soft">In YouTube press Share, then Copy link. Then press Paste here.</p><div class="row"><input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="YouTube link" aria-label="YouTube link"><button id="pasteBtn">Paste</button></div></div>
@@ -26,8 +28,7 @@
     <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search for a language, for example Malayalam" aria-label="Search for a language">
     <div class="langs" id="langs"></div>
     <div id="noLang" hidden><p>No language matches that. Check the spelling, or see them all.</p><button id="allBtn">Show all languages</button></div>
-    <p class="soft" id="ver" style="margin-top:20px;font-size:17px"></p>
-    <div class="bar"><div class="where"><div><b>Finished video goes to</b><div class="path" id="outPath"></div></div><button id="openOut">Open folder</button><button id="changeOut">Change folder</button></div><p id="need" role="status"></p><button class="go" id="goBtn">Make captions</button></div>
+    <div class="bar" id="goBar"><p id="need" role="status"></p><button class="go" id="goBtn">Make captions</button></div>
   </section>
 
   <section id="working" class="panel" hidden>
@@ -75,6 +76,9 @@
 
   <section id="tablet" hidden></section>
 </main>
+<dialog id="settings"><h1>Settings</h1><p><b>Finished videos are saved in this folder</b></p><p class="path" id="outPath"></p>
+<div class="row"><button id="openOut">Open folder</button><button id="changeOut">Change folder</button></div>
+<div class="row" style="justify-content:space-between;margin-top:34px"><span class="soft" id="ver"></span><button class="go" id="setClose">Close</button></div></dialog>
 <script src="/bible.js"></script>
 <script src="/tablet.js"></script>
 <script src="/app.js"></script>

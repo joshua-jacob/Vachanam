@@ -40,7 +40,7 @@ function choose(x) {
 const isLink = (t) => /(youtube\.com|youtu\.be)\//i.test(t);
 async function useLink(text) {
   if (!text.trim()) throw new Error("There is nothing to paste yet. In YouTube press Share, then Copy link.");
-  copying = "Looking at the YouTube link…"; draw();
+  copying = "Getting the video from YouTube. Please wait…"; note = ""; draw();
   try { choose(await post("link", { link: text })); } finally { copying = ""; }
 }
 function draw() {
@@ -52,7 +52,7 @@ function draw() {
   $("main").style.maxWidth = tab === "captions" ? "" : "none"; $("main").style.paddingBottom = tab === "captions" ? "" : "20px";
   $("news").hidden = !(show === "home" && (S.update || S.updating?.error));
   $("newsText").textContent = S.updating?.error || (S.update ? "A new version of this app is ready. " + S.update.notes : "");
-  $("outPath").textContent = "\u200e" + S.settings.output; $("outPath").title = S.settings.output; $("ver").textContent = "Version " + S.version;
+  $("outPath").textContent = S.settings.output; $("ver").textContent = "Version " + S.version;
   // The last step happens on this computer, so it does not matter there.
   const off = !S.online && (show === "home" || (show === "working" && j.progress.step < S.job.steps));
   $("offline").hidden = !off;
@@ -62,7 +62,11 @@ function draw() {
     const l = S.languages.find((x) => x.code === lang);
     $("goBtn").disabled = !!copying || !chosen || !l;
     $("need").className = note ? "bad" : "";
-    $("sources").hidden = !!chosen; $("chosen").hidden = !chosen;
+    $("sources").hidden = !!chosen || !!copying; $("chosen").hidden = !chosen || !!copying;
+    $("loading").hidden = !copying; $("loadText").textContent = copying;
+    // The button appears once there is a video to use it on.
+    $("goBar").hidden = !chosen || !!copying;
+    $("oops").hidden = !note || !!chosen; $("oops").textContent = note;
     $("need").textContent = note || (copying ? copying : !chosen ? "First, choose a video." : !l ? "Now choose a language." : off ? "The internet seems to be off. You can still press the button: it will start when the internet is back." : `${chosen.name} → ${l.name} captions`);
   }
   if (j && show === "working") {
@@ -101,6 +105,8 @@ function openTab(name) { tab = name; scrollTo(0, 0); if (tab === "bible") Bible.
 for (const b of document.querySelectorAll("[data-tab]")) on(b, () => openTab(b.dataset.tab));
 // The logo always goes home. A finished video is put away; one still being made keeps showing its progress.
 on($("homeBtn"), async () => { openTab("captions"); if (S.job && S.job.state !== "working") { await post("clear"); choose(null); } });
+on($("setBtn"), () => $("settings").showModal());
+$("setClose").addEventListener("click", () => $("settings").close());
 on($("openOut"), () => post("open-output"));
 on($("changeOut"), () => post("folder"));
 on($("otherBtn"), () => choose(null));

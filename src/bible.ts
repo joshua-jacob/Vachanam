@@ -2,6 +2,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { BOOKS } from "./books";
 import { LANGUAGES } from "./languages";
+import { web } from "./web";
 
 type Bible = { id: string; books: Record<string, { name: string; chapters: string[][] }> };
 export type Ref = { book: string; chapter?: number; verses?: number[] };
@@ -59,7 +60,7 @@ export function makeBible(o: { dir: string; cache: string; key?: string }) {
   const API = "https://rest.api.bible/v1";
   let nkjvId: Promise<string> | undefined;
   const get = async (path: string) => {
-    const r = await fetch(API + path, { headers: { "api-key": o.key! }, signal: AbortSignal.timeout(8000) });
+    const r = await web(API + path, { headers: { "api-key": o.key! }, seconds: 10 });
     if (!r.ok) throw new Error(`API.Bible ${r.status}: ${(await r.text()).slice(0, 200)}`);
     return r.json() as Promise<any>;
   };
@@ -82,7 +83,7 @@ export function makeBible(o: { dir: string; cache: string; key?: string }) {
     await mkdir(o.cache, { recursive: true });
     await Bun.write(file, JSON.stringify(page));
     // Their fair-use counter: which chapter was opened, with a random number instead of a name.
-    if (j.meta?.fumsToken) void fetch(`https://fums.api.bible/f3?${new URLSearchParams({ t: j.meta.fumsToken, dId: await deviceId(), sId: session })}`).catch(() => {});
+    if (j.meta?.fumsToken) void web(`https://fums.api.bible/f3?${new URLSearchParams({ t: j.meta.fumsToken, dId: await deviceId(), sId: session })}`, { seconds: 10 }).catch(() => {});
     return page;
   }
   const deviceId = async () => {

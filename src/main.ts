@@ -18,6 +18,7 @@ import bibleJs from "./ui/bible.txt" with { type: "text" };
 import tabletJs from "./ui/tablet.txt" with { type: "text" };
 import logo from "../assets/logo.svg" with { type: "text" };
 import { VERSION } from "./version";
+import { web } from "./web";
 
 const PORT = Number(process.env.CAPTIONS_PORT ?? 47811);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -86,12 +87,16 @@ const NETS = process.env.CAPTIONS_NET_URL ? [process.env.CAPTIONS_NET_URL] : ["h
 void (async () => {
   for (let missed = 0; ; ) {
     const errors: string[] = [];
-    const ok = await Promise.any(NETS.map((u) => fetch(u, { signal: AbortSignal.timeout(8000) }).then((r) => void r.body?.cancel(), (e) => { errors.push(`${new URL(u).host}: ${e?.name} ${e?.code ?? ""} ${e?.message}`); throw e; }))).then(() => true, () => false);
+    let ok = false;
+    for (const u of NETS) {
+      ok = await web(u, { seconds: 8 }).then(() => true, (e) => (errors.push(`${new URL(u).host}: ${e?.name} ${e?.message}`), false));
+      if (ok) break;
+    }
     missed = ok ? 0 : missed + 1;
     if (missed === 2) console.error("No internet:", (netError = errors.join(" | ")));
     if (ok && !online) console.log("Internet is back");
     online = missed < 2;
-    await Bun.sleep(ok ? 10_000 : 2000);
+    await Bun.sleep(ok ? 15_000 : 2000);
   }
 })();
 
