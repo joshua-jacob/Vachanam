@@ -50,8 +50,11 @@ function draw() {
   for (const b of document.querySelectorAll("[data-tab]")) b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   document.querySelector("[data-tab=captions]").textContent = j && j.state === "working" && tab !== "captions" ? `Captions ${Math.floor(j.progress.percent)}%` : "Captions";
   $("main").style.maxWidth = tab === "captions" ? "" : "none"; $("main").style.paddingBottom = tab === "captions" ? "" : "20px";
-  $("news").hidden = !(show === "home" && (S.update || S.updating?.error));
+  $("news").hidden = !((S.update || S.updating?.error) && ["home", "done", "failed", "bible"].includes(show) && !document.fullscreenElement);
   $("newsText").textContent = S.updating?.error || (S.update ? "A new version of this app is ready. " + S.update.notes : "");
+  $("setBtn").classList.toggle("dot", !!S.update);
+  if (!checking) $("updSaid").textContent = S.update ? `Version ${S.update.version} is ready.` : checked ? "✓ You have the newest version." : "";
+  $("updCheck").textContent = S.update ? "Update now" : "Check for a new version"; $("updCheck").disabled = checking;
   $("outPath").textContent = S.settings.output; $("ver").textContent = "Version " + S.version;
   // The last step happens on this computer, so it does not matter there.
   const off = !S.online && (show === "home" || (show === "working" && j.progress.step < S.job.steps));
@@ -106,6 +109,13 @@ function openTab(name) { tab = name; scrollTo(0, 0); if (tab === "bible") Bible.
 for (const b of document.querySelectorAll("[data-tab]")) on(b, () => openTab(b.dataset.tab));
 // The logo always goes home. A finished video is put away; one still being made keeps showing its progress.
 on($("homeBtn"), async () => { openTab("captions"); if (S.job && S.job.state !== "working") { await post("clear"); choose(null); } });
+let checking = false, checked = false;
+on($("updCheck"), async () => {
+  if (S.update) { await post("update"); return $("settings").close(); }
+  checking = true; $("updCheck").disabled = true; $("updSaid").textContent = "Checking…";
+  try { checked = (await post("check-update")).answered; if (!checked) throw 0; } catch { $("updSaid").textContent = "Could not check. Is the internet on?"; setTimeout(() => { checking = false; }, 6000); return; }
+  checking = false;
+});
 /** Two keys. What is saved is never shown again, only that there is one. */
 const KEYS = [["ai", "AI key", "Makes the captions. Free from", "https://aistudio.google.com/apikey"], ["bible", "NKJV Bible key", "Shows the New King James instead of the King James. Free from", "https://api.bible"]];
 function drawKeys(open) {

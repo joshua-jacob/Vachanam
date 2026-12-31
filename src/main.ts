@@ -322,6 +322,11 @@ async function api(req: Request, url: URL): Promise<Response> {
     case "reveal":
       if (job?.result) showInFolder(job.result.video);
       return Response.json({});
+    case "check-update": {
+      const answered = await web(`${process.env.CAPTIONS_SOURCE ?? SOURCE}/latest.json`, { seconds: 15 }).then((r) => r.ok, () => false);
+      await checkUpdate();
+      return Response.json({ answered: answered || !!update });
+    }
     case "update": {
       if (job?.state === "working") throw new PlainError("Please wait for your video to finish, then update.");
       if (!update || (updating && !updating.error)) return Response.json({});
