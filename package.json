@@ -1,0 +1,16 @@
+{
+  "name": "dad-captions",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun src/main.ts",
+    "test": "bun test",
+    "check": "tsc --noEmit",
+    "release": "bun release.ts",
+    "share": "caffeinate -i bun share.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

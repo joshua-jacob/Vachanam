@@ -1,0 +1,126 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { cuesFromTranslation, toSentences, toSrt, width } from "../src/captions";
+import { LANGUAGES } from "../src/languages";
+import { cutPoints, makeCaptions, type Progress } from "../src/pipeline";
+import { findUpdate, installUpdate, newer } from "../src/update";
+
+const OUT = process.env.TEST_OUT;
+let dir: string;
+const realFetch = globalThis.fetch;
+beforeAll(async () => { dir = OUT ?? (await mkdtemp(join(tmpdir(), "captions-"))); await mkdir(dir, { recursive: true }); });
+afterAll(async () => { globalThis.fetch = realFetch; if (!OUT) await rm(dir, { recursive: true, force: true }); });
+
+const SAY: Record<string, string> = {
+  ml: "ഇന്ന് നമ്മൾ വീട്ടിൽ വളരെ രുചികരമായ ഒരു മീൻ കറി എങ്ങനെ ഉണ്ടാക്കാം എന്ന് നോക്കാം, നിങ്ങൾ തയ്യാറാണോ?",
+  hi: "आज हम देखेंगे कि घर पर स्वादिष्ट मछली की करी कैसे बनाई जाती है, क्या आप तैयार हैं?",
+  ta: "இன்று வீட்டில் சுவையான மீன் குழம்பு எப்படி செய்வது என்று பார்ப்போம், நீங்கள் தயாரா?",
+  ur: "آج ہم دیکھیں گے کہ گھر پر مزیدار مچھلی کا سالن کیسے بنایا جاتا ہے، کیا آپ تیار ہیں؟",
+};
+const calls: string[] = [];
+function fakeAI(lang: string, fail?: (model: string, n: number) => Response | undefined) {
+  calls.length = 0;
+  globalThis.fetch = (async (url: any, init: any) => {
+    const model = /models\/(.+):/.exec(String(url))![1]!;
+    calls.push(model);
+    const f = fail?.(model, calls.filter((c) => c === model).length);
+    if (f) return f;
+    const body = JSON.parse(init.body);
+    if (model === "gemini-transcribe-1") {
+      const words = "Today we will cook fish curry. Are you ready for it?".split(" ").map((word, i) => ({ word, startOffset: `${0.5 + i * 0.5}s`, endOffset: `${0.9 + i * 0.5}s` }));
+      return Response.json({ candidates: [{ content: { parts: [{ audioTranscription: { text: "", languageCode: "en-US", words } }] } }] });
+    }
+    const lines = JSON.parse(body.contents[0].parts[0].text.split("\nLines:\n")[1]);
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(lines.map((l: any) => ({ id: l.id, text: SAY[lang] }))) }] } }] });
+  }) as any;
+}
+async function video(name: string, size: string, secs = 8) {
+  const f = join(dir, name);
+  const p = Bun.spawnSync(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", `testsrc2=s=${size}:d=${secs}:r=25`, "-f", "lavfi", "-i", `sine=300:d=${secs}`, "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", f]);
+  expect(p.exitCode).toBe(0);
+  return f;
+}
+const make = (file: string, code: string, report: (p: Progress) => void = () => {}, signal = new AbortController().signal) =>
+  makeCaptions({ file, lang: LANGUAGES.find((l) => l.code === code)!, outDir: join(dir, "out"), workRoot: join(dir, "work"), key: "k", tools: { ffmpeg: "ffmpeg", ffprobe: "ffprobe", fonts: join(import.meta.dir, "../assets/fonts") }, signal, report });
+
+test("captions never overlap, and stay within the letter limit", () => {
+  const words = Array.from({ length: 60 }, (_, i) => ({ text: i % 9 === 8 ? "end." : "word", start: i * 0.4, end: i * 0.4 + 0.35 }));
+  const s = toSentences(words);
+  const cues = cuesFromTranslation(s, s.map(() => SAY.ml!), 38);
+  cues.forEach((c, i) => { expect(width(c.text)).toBeLessThanOrEqual(38); expect(c.end).toBeGreaterThan(c.start); if (cues[i + 1]) expect(c.end).toBeLessThanOrEqual(cues[i + 1]!.start); });
+  expect(cues.map((c) => c.text).join(" ")).toBe(s.map(() => SAY.ml).join(" "));
+  expect(toSrt([{ text: "x", start: 3599.9996, end: 3661.5 }])).toContain("01:00:00,000 --> 01:01:01,500");
+});
+
+test("long videos are cut at pauses and fully covered", () => {
+  expect(cutPoints(500, [])).toEqual([0, 500]);
+  const c = cutPoints(3600, [590, 640, 1200]);
+  expect(c.slice(0, 3)).toEqual([0, 590, 1200]);
+  expect(c.at(-1)).toBe(3600);
+});
+
+test("makes a playable video in each script; the odd file name survives", async () => {
+  const wide = await video("Dad's trip, 50% [part 1]; കേരളം.mp4", "1280x720");
+  const tall = await video("tall.mp4", "720x1280");
+  for (const [code, f] of [["ml", wide], ["hi", tall], ["ta", wide], ["ur", tall]] as const) {
+    fakeAI(code);
+    const seen: Progress[] = [];
+    const r = await make(f, code, (p) => seen.push(p));
+    expect(new Set(seen.map((p) => p.step)).size).toBe(4);
+    seen.forEach((p, i) => i && expect(p.percent).toBeGreaterThanOrEqual(seen[i - 1]!.percent));
+    const d = Bun.spawnSync(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", r.video]).stdout.toString();
+    expect(Math.abs(Number(d) - 8)).toBeLessThan(0.3);
+    expect(await Bun.file(r.srt).text()).toContain("-->");
+    if (OUT) Bun.spawnSync(["ffmpeg", "-v", "error", "-y", "-ss", "1.5", "-i", r.video, "-frames:v", "1", join(OUT, `${code}.png`)]);
+  }
+}, 120_000);
+
+test("a used-up model hands over, and Try again does not listen twice", async () => {
+  const f = await video("resume.mp4", "640x360");
+  const daily = () => Response.json({ error: { message: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" } }, { status: 429 });
+  fakeAI("hi", (m) => (m === "gemini-transcribe-1" ? undefined : daily()));
+  await expect(make(f, "hi")).rejects.toThrow("allowance is finished");
+  expect(calls.filter((c) => c !== "gemini-transcribe-1").length).toBe(4);
+  fakeAI("hi", (m) => (m === "gemini-3.8-flash" ? daily() : undefined));
+  await make(f, "hi");
+  expect(calls).toEqual(["gemini-3.8-flash", "gemini-3.6-flash"]);
+}, 60_000);
+
+test("bad files and a bad key are explained in plain words", async () => {
+  await Bun.write(join(dir, "fake.mp4"), "not a video");
+  await expect(make(join(dir, "fake.mp4"), "hi")).rejects.toThrow("could not be opened");
+  await expect(make(join(dir, "gone.mp4"), "hi")).rejects.toThrow("could not be found");
+  fakeAI("hi", () => Response.json({ error: { message: "API key not valid" } }, { status: 400 }));
+  await expect(make(await video("key.mp4", "640x360"), "hi")).rejects.toThrow("ask Joshua");
+}, 30_000);
+
+test("updates: only newer, only signed, only undamaged", async () => {
+  globalThis.fetch = realFetch;
+  expect(newer("1.0.10", "1.0.9")).toBe(true);
+  expect(newer("1.0.9", "1.0.9")).toBe(false);
+  const good = generateKeyPairSync("ed25519"), evil = generateKeyPairSync("ed25519");
+  const pub = good.publicKey.export({ type: "spki", format: "pem" }) as string;
+  const content = "new program";
+  const file = (sha256: string) => ({ path: "VideoCaptions.exe", size: content.length, sha256 });
+  const hash = new Bun.CryptoHasher("sha256").update(content).digest("hex");
+  const manifest = JSON.stringify({ version: "1.0.1", notes: "", files: [file(hash)] });
+  let signer = good.privateKey;
+  const s = Bun.serve({ port: 0, fetch: (r) => (r.url.endsWith("latest.json") ? Response.json({ manifest, signature: sign(null, Buffer.from(manifest), signer).toString("base64") }) : new Response(content)) });
+  const src = `http://127.0.0.1:${s.port}`;
+  expect(await findUpdate([src], pub, "1.0.1")).toBeNull();
+  expect(await findUpdate(["http://127.0.0.1:1", src], pub, "1.0.0")).not.toBeNull();
+  signer = evil.privateKey;
+  expect(await findUpdate([src], pub, "1.0.0")).toBeNull();
+  const root = join(dir, "app");
+  await mkdir(root, { recursive: true });
+  await Bun.write(join(root, "VideoCaptions.exe"), "old program");
+  await expect(installUpdate(src, { version: "1", notes: "", files: [file("0".repeat(64))] }, root, () => {})).rejects.toThrow("Damaged");
+  expect(await Bun.file(join(root, "VideoCaptions.exe")).text()).toBe("old program");
+  await installUpdate(src, JSON.parse(manifest), root, () => {});
+  expect(await Bun.file(join(root, "VideoCaptions.exe")).text()).toBe(content);
+  expect(await readdir(root)).toContain("VideoCaptions.exe.old");
+  s.stop(true);
+});

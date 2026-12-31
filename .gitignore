@@ -1,0 +1,7 @@
+node_modules/
+dist/
+assets/ffmpeg/
+gemini-key.txt
+.signing-key.pem
+.share-token
+.dev-data/
