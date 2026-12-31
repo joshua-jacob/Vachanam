@@ -97,7 +97,10 @@ $("search").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && list.length === 1) { lang = list[0].code; langButtons(); draw(); }
 });
 on($("allBtn"), () => { $("search").value = ""; langButtons(); });
-for (const b of document.querySelectorAll("[data-tab]")) on(b, () => { tab = b.dataset.tab; scrollTo(0, 0); if (tab === "bible") Bible.open(S); Tablet.active(tab === "tablet", S); });
+function openTab(name) { tab = name; scrollTo(0, 0); if (tab === "bible") Bible.open(S); Tablet.active(tab === "tablet", S); }
+for (const b of document.querySelectorAll("[data-tab]")) on(b, () => openTab(b.dataset.tab));
+// The logo always goes home. A finished video is put away; one still being made keeps showing its progress.
+on($("homeBtn"), async () => { openTab("captions"); if (S.job && S.job.state !== "working") { await post("clear"); choose(null); } });
 on($("openOut"), () => post("open-output"));
 on($("changeOut"), () => post("folder"));
 on($("otherBtn"), () => choose(null));
