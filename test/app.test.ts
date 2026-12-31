@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { cuesFromTranslation, toSentences, toSrt, width } from "../src/captions";
 import { LANGUAGES } from "../src/languages";
 import { rightScript } from "../src/gemini";
-import { cutPoints, makeCaptions, type Progress } from "../src/pipeline";
+import { cutPoints, ensureFolder, makeCaptions, type Progress } from "../src/pipeline";
 import { findUpdate, installUpdate, newer } from "../src/update";
 
 const OUT = process.env.TEST_OUT;
@@ -179,3 +179,11 @@ test("a silent model does not hold things up", async () => {
   const r = await make(f, "ml");
   expect(await Bun.file(r.srt).text()).toContain("മീൻ");
 }, 20_000);
+
+test("a folder that exists is used, even when Windows refuses to make it (OneDrive)", async () => {
+  const refuse = async () => { throw Object.assign(new Error("EEXIST"), { code: "EEXIST" }); };
+  const there = join(dir, "onedrive");
+  await mkdir(there, { recursive: true });
+  await ensureFolder(there, refuse);
+  await expect(ensureFolder(join(dir, "nowhere"), refuse)).rejects.toThrow("cannot be used");
+});

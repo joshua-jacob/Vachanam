@@ -76,6 +76,18 @@ const hasQuickSync = (t: Tools) =>
   (fast ??= run([t.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=s=640x360:d=0.5", "-vf", "format=nv12", "-c:v", "h264_qsv", "-global_quality", "22", "-f", "null", "-"])
     .then((r) => r.code === 0, () => false));
 
+/** OneDrive folders and drive roots exist, yet Windows still refuses to "make" them. Existing is all we need. */
+export async function ensureFolder(dir: string, make: (d: string) => Promise<unknown> = (d) => mkdir(d, { recursive: true })) {
+  if ((await stat(dir).catch(() => null))?.isDirectory()) return;
+  try {
+    await make(dir);
+  } catch (e) {
+    if ((await stat(dir).catch(() => null))?.isDirectory()) return;
+    console.error("Output folder", dir, e);
+    throw new PlainError("The folder for finished videos cannot be used. Press Choose another video, then Folders at the top, and pick a different one.");
+  }
+}
+
 export const howLong = (s: number) => {
   const m = Math.round(s / 60);
   if (m < 2) return "about a minute";
@@ -206,9 +218,7 @@ export async function makeCaptions(o: {
 
   // 4. New video
   const ass = toAss(cues, meta.w, meta.h, lang);
-  await mkdir(o.outDir, { recursive: true }).catch(() => {
-    throw new PlainError("The folder for finished videos cannot be used. Please choose another one in Folders.");
-  });
+  await ensureFolder(o.outDir);
   const stem = `${basename(file, extname(file))} - ${lang.name} captions`;
   const taken = new Set((await readdir(o.outDir)).map((n) => n.toLowerCase()));
   let name = stem;

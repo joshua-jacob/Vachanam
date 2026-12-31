@@ -270,6 +270,7 @@ const listen = () =>
       if (req.headers.get("host") !== `127.0.0.1:${PORT}` || (origin && origin !== ORIGIN) || (req.method !== "GET" && origin !== ORIGIN))
         return new Response(null, { status: 403 });
       seen = Date.now();
+      if (url.pathname === "/") void checkUpdate();
       if (url.pathname === "/") return new Response(page as unknown as string, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
       if (!url.pathname.startsWith("/api/")) return new Response(null, { status: 404 });
       try {

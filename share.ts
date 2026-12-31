@@ -23,6 +23,7 @@ Bun.serve({
   hostname: "0.0.0.0",
   port: PORT,
   idleTimeout: 0,
+  maxRequestBodySize: 5_000_000,
   async fetch(req) {
     const path = decodeURIComponent(new URL(req.url).pathname);
     if (!path.startsWith(`/${token}/`)) return new Response(null, { status: 404 });
@@ -31,6 +32,13 @@ Bun.serve({
     if (rest === "i") {
       console.log("Installing…");
       return new Response((await Bun.file(join(root, "src/install.ps1")).text()).replace("__BASE__", base));
+    }
+    if (rest === "r") return new Response((await Bun.file(join(root, "src/report.ps1")).text()).replace("__BASE__", base));
+    if (rest === "report" && req.method === "POST") {
+      const name = join(root, "reports", `${new Date().toISOString().replace(/[:.]/g, "-")}.txt`);
+      await Bun.write(name, await req.arrayBuffer());
+      console.log(`Report received: ${name}`);
+      return new Response("ok");
     }
     if (rest === "config.json")
       return Response.json({ geminiKey: key, updateSources: sources, updateKey: await Bun.file(join(root, "dist/public-key.pem")).text() });
