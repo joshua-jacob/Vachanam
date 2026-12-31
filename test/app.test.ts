@@ -98,33 +98,50 @@ test("bad files and a bad key are explained in plain words", async () => {
   await expect(make(await video("key.mp4", "640x360"), "hi")).rejects.toThrow("ask Joshua");
 }, 30_000);
 
-test("updates: only newer, only signed, only undamaged", async () => {
+test("updates: only newer, only signed, only undamaged, and a broken line carries on", async () => {
   globalThis.fetch = realFetch;
   expect(newer("1.0.10", "1.0.9")).toBe(true);
   expect(newer("1.0.9", "1.0.9")).toBe(false);
   const good = generateKeyPairSync("ed25519"), evil = generateKeyPairSync("ed25519");
   const pub = good.publicKey.export({ type: "spki", format: "pem" }) as string;
-  const content = "new program";
-  const file = (sha256: string) => ({ path: "VideoCaptions.exe", size: content.length, sha256 });
-  const hash = new Bun.CryptoHasher("sha256").update(content).digest("hex");
-  const manifest = JSON.stringify({ version: "1.0.1", notes: "", files: [file(hash)] });
-  let signer = good.privateKey;
-  const s = Bun.serve({ port: 0, fetch: (r) => (r.url.endsWith("latest.json") ? Response.json({ manifest, signature: sign(null, Buffer.from(manifest), signer).toString("base64") }) : new Response(content)) });
+  const program = new TextEncoder().encode("new program ".repeat(200_000)), packed = Bun.gzipSync(program), small = new TextEncoder().encode("a font");
+  const hash = (d: Uint8Array) => new Bun.CryptoHasher("sha256").update(d).digest("hex");
+  const files = [{ path: "VideoCaptions.exe", size: program.length, sha256: hash(program), asset: "aa-VideoCaptions.exe.gz", packed: packed.length }, { path: "fonts/x.ttf", size: small.length, sha256: hash(small), asset: "bb-x.ttf" }];
+  const make = (version: string) => JSON.stringify({ version, notes: "", files });
+  let signer = good.privateKey, version = "1.0.1", cut = true;
+  const ranges: (string | null)[] = [];
+  const s = Bun.serve({ port: 0, fetch(r) {
+    const p = new URL(r.url).pathname.slice(1);
+    if (p === "latest.json") return Response.json({ manifest: make(version), signature: sign(null, Buffer.from(make(version)), signer).toString("base64") });
+    if (p === "bb-x.ttf") return new Response(small);
+    if (p !== files[0]!.asset) return new Response(null, { status: 404 });
+    const range = r.headers.get("range"), from = Number(/bytes=(\d+)-/.exec(range ?? "")?.[1] ?? 0);
+    ranges.push(range);
+    // The first time, the line drops half way.
+    if (cut) { cut = false; return new Response(packed.slice(0, packed.length >> 1)); }
+    return new Response(packed.slice(from), { status: from ? 206 : 200, headers: from ? { "Content-Range": `bytes ${from}-${packed.length - 1}/${packed.length}` } : {} });
+  } });
   const src = `http://127.0.0.1:${s.port}`;
   expect(await findUpdate([src], pub, "1.0.1")).toBeNull();
-  expect(await findUpdate(["http://127.0.0.1:1", src], pub, "1.0.0")).not.toBeNull();
+  const got = await findUpdate(["http://127.0.0.1:1", src], pub, "1.0.0");
+  expect(got?.source).toBe(src);
   signer = evil.privateKey;
   expect(await findUpdate([src], pub, "1.0.0")).toBeNull();
   const root = join(dir, "app");
   await mkdir(root, { recursive: true });
   await Bun.write(join(root, "VideoCaptions.exe"), "old program");
-  await expect(installUpdate(src, { version: "1", notes: "", files: [file("0".repeat(64))] }, root, () => {})).rejects.toThrow("Damaged");
+  const wrong = structuredClone(got!.manifest);
+  wrong.files[1]!.sha256 = "0".repeat(64);
+  await expect(installUpdate(src, wrong, root, () => {})).rejects.toThrow("Damaged");
   expect(await Bun.file(join(root, "VideoCaptions.exe")).text()).toBe("old program");
-  await installUpdate(src, JSON.parse(manifest), root, () => {});
-  expect(await Bun.file(join(root, "VideoCaptions.exe")).text()).toBe(content);
-  expect(await readdir(root)).toContain("VideoCaptions.exe.old");
+  expect(ranges.at(-1)).toBe(`bytes=${packed.length >> 1}-`);
+  const before = ranges.length;
+  await installUpdate(src, got!.manifest, root, () => {});
+  expect(ranges.length).toBe(before);
+  expect(await Bun.file(join(root, "VideoCaptions.exe")).bytes()).toEqual(program);
+  expect(await Bun.file(join(root, "fonts/x.ttf")).text()).toBe("a font");
   s.stop(true);
-});
+}, 30_000);
 
 test("every language's own name can be drawn with its font", () => {
   for (const l of LANGUAGES) {

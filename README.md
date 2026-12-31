@@ -21,9 +21,16 @@ The Indian Bibles are from eBible.org (CC BY-SA); `tools/build-bibles.py` made `
 `assets/tools/yt-dlp.exe` and `assets/tools/qjs.exe` (quickjs-ng), from their GitHub releases. `android/build.sh` makes the tablet app.
 Keep `.apk-key.jks`: a tablet app signed with a different key cannot replace the installed one.
 
-## Sending an update
-1. `bun run release "What changed, in plain words"` raises the version, builds and signs it.
-2. `bun run share` and leave it running. The app looks at start-up and every 30 minutes, and shows "Update now".
+## Sending an update, from anywhere
+Double-click `Send update.command` and type what changed. It tests, builds, signs, and uploads to the public
+`joshua-jacob/vachanam-downloads` releases; every installed copy then shows "Update now". (By hand: `bun run release "…"`, `bun run publish`.)
+The source stays in the private `joshua-jacob/Vachanam`. Nothing secret is in the downloads.
+
+Install or repair from anywhere, in PowerShell: `irm https://github.com/joshua-jacob/vachanam-downloads/releases/download/app/install.ps1 | iex`
+- It keeps the keys already on that PC, and asks for the Gemini key on a new one.
+- To change a key, put `$env:VACHANAM_KEY='…';` or `$env:VACHANAM_BIBLE_KEY='…';` in front.
+
+`bun run share` does the same on the home Wi-Fi only, without GitHub.
 
 ## Keep safe
 - `.signing-key.pem`: installed apps only accept updates signed with it. If it is lost, reinstall on the PC.

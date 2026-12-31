@@ -111,3 +111,11 @@ export async function stayAwake(): Promise<() => void> {
     return () => {};
   }
 }
+
+/** Writes "Vachanam report.txt" on the desktop, for him to send to Joshua. It never contains the AI key. */
+export async function makeReport(script: string) {
+  if (!WIN) return "";
+  const file = await ps(script);
+  if (!file.endsWith(".txt")) throw new Error(`Report failed: ${file.slice(0, 300)}`);
+  return file;
+}

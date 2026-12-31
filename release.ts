@@ -28,6 +28,7 @@ await cp(join(root, "assets/ffmpeg"), join(files, "ffmpeg"), { recursive: true }
 await cp(join(root, "assets/fonts"), join(files, "fonts"), { recursive: true });
 await cp(join(root, "assets/bibles"), join(files, "bibles"), { recursive: true });
 await cp(join(root, "assets/tools"), join(files, "tools"), { recursive: true });
+await cp(join(root, "assets/vachanam-tab.apk"), join(files, "tablet/vachanam-tab.apk"));
 await cp(join(root, "assets/app.ico"), join(files, "app.ico"));
 // A new name, because Windows remembers the old picture for the old one.
 await cp(join(root, "assets/app.ico"), join(files, "vachanam.ico"));
@@ -42,15 +43,26 @@ if (bytes.toString("latin1", pe, pe + 4) !== "PE\0\0") throw new Error("Not a Wi
 bytes.writeUInt16LE(2, pe + 24 + 68);
 await Bun.write(exe, bytes);
 
+// Every file is named after its contents, so a new version only has to upload and download what changed.
+const assets = join(next, "assets");
+await mkdir(assets);
 const list = [];
 for (const path of (await readdir(files, { recursive: true })).sort()) {
   const f = Bun.file(join(files, path));
   if (!(await f.exists())) continue;
-  list.push({ path, size: f.size, sha256: new Bun.CryptoHasher("sha256").update(await f.arrayBuffer()).digest("hex") });
+  const data = await f.arrayBuffer();
+  const sha256 = new Bun.CryptoHasher("sha256").update(data).digest("hex");
+  const name = `${sha256.slice(0, 12)}-${path.split("/").at(-1)}`;
+  const zip = data.byteLength > 1e6 && !path.endsWith(".gz") ? Bun.gzipSync(data, { level: 9 }) : null;
+  const asset = zip && zip.length < data.byteLength * 0.9 ? `${name}.gz` : name;
+  await Bun.write(join(assets, asset), asset.endsWith(".gz") && zip && asset !== name ? zip : data);
+  list.push({ path, size: data.byteLength, sha256, asset, ...(asset !== name ? { packed: zip!.length } : {}) });
 }
 const manifest = JSON.stringify({ version, notes, files: list });
 await Bun.write(join(next, "latest.json"), JSON.stringify({ manifest, signature: sign(null, Buffer.from(manifest), priv).toString("base64") }));
 await Bun.write(join(next, "public-key.pem"), createPublicKey(priv).export({ type: "spki", format: "pem" }));
+const source = (await import("./src/source")).SOURCE;
+for (const n of ["install.ps1", "report.ps1"]) await Bun.write(join(next, n), (await Bun.file(join(root, "src", n)).text()).replace("__BASE__", source));
 await rm(join(root, "dist"), { recursive: true, force: true });
 await Bun.$`mv ${next} ${join(root, "dist")}`;
-console.log(`\nVersion ${version} is ready. Run: bun run share`);
+console.log(`\nVersion ${version} is ready. For anywhere: bun run publish. For this Wi-Fi only: bun run share`);

@@ -105,7 +105,27 @@ function openTab(name) { tab = name; scrollTo(0, 0); if (tab === "bible") Bible.
 for (const b of document.querySelectorAll("[data-tab]")) on(b, () => openTab(b.dataset.tab));
 // The logo always goes home. A finished video is put away; one still being made keeps showing its progress.
 on($("homeBtn"), async () => { openTab("captions"); if (S.job && S.job.state !== "working") { await post("clear"); choose(null); } });
-on($("setBtn"), () => $("settings").showModal());
+/** The tablets that may show their screen here. Nothing at all when there are none. */
+function drawDevices(list) {
+  $("devices").replaceChildren(...(list.length ? [el("p", "", "")] : []), ...list.map((d) => {
+    const row = el("div", "row"), name = el("span"), remove = el("button", "", "Remove");
+    name.append(el("b", "", "Tablet: " + d.name), el("span", "soft", d.showing ? "  showing now" : d.near ? "  nearby" : "  last seen " + new Date(d.seen).toLocaleDateString(undefined, { day: "numeric", month: "long" })));
+    remove.onclick = () => {
+      const yes = el("button", "", "Yes, remove"), no = el("button", "", "Keep it");
+      yes.onclick = async () => { try { drawDevices(await post("forget", { id: d.id })); } catch { no.click(); } };
+      no.onclick = () => drawDevices(list);
+      row.replaceChildren(el("span", "", `Remove ${d.name}? It will need its 4-digit number again.`), yes, no);
+    };
+    row.append(name, remove);
+    return row;
+  }));
+}
+on($("setBtn"), async () => { $("reportSaid").textContent = ""; $("settings").showModal(); drawDevices(await (await fetch("/api/devices")).json()); });
+$("reportBtn").addEventListener("click", async () => {
+  $("reportBtn").disabled = true; $("reportSaid").textContent = "Making the report. This takes about half a minute…";
+  try { await post("report"); $("reportSaid").textContent = "Done. Send the file “Vachanam report” on the desktop to Joshua."; } catch { $("reportSaid").textContent = "The report did not work. Please call Joshua."; }
+  $("reportBtn").disabled = false;
+});
 $("setClose").addEventListener("click", () => $("settings").close());
 on($("openOut"), () => post("open-output"));
 on($("changeOut"), () => post("folder"));

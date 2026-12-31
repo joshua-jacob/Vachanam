@@ -6,7 +6,9 @@ import { PlainError, WaitError } from "./gemini";
 import { LANGUAGES } from "./languages";
 import { BIBLE_LANGUAGES, makeBible } from "./bible";
 import { ensureFolder, howLong, makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
-import { onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
+import { makeReport, onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
+import { makeGiver } from "./give";
+import { PUBLIC_KEY, SOURCE, TABLET_APP } from "./source";
 import { findUpdate, installUpdate } from "./update";
 import qrcode from "qrcode-generator";
 import { makeTablet } from "./tablet";
@@ -16,6 +18,7 @@ import css from "./ui/style.css" with { type: "text" };
 import appJs from "./ui/app.txt" with { type: "text" };
 import bibleJs from "./ui/bible.txt" with { type: "text" };
 import tabletJs from "./ui/tablet.txt" with { type: "text" };
+import reportScript from "./report.ps1" with { type: "text" };
 import logo from "../assets/logo.svg" with { type: "text" };
 import { VERSION } from "./version";
 import { web } from "./web";
@@ -47,6 +50,10 @@ if (WIN) {
   console.log = console.error = write;
 }
 
+// One stray error must never close the app in the middle of a video or a meeting.
+process.on("unhandledRejection", (e) => console.error("Unhandled", e));
+process.on("uncaughtException", (e) => console.error("Uncaught", e));
+
 // A second click on the desktop icon just brings the window back.
 if (!process.argv.includes("--updated")) {
   const running = await fetch(`${ORIGIN}/api/state`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
@@ -71,6 +78,7 @@ const saveSettings = async () => {
 };
 
 const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"), cache: join(DATA, "nkjv"), key: config.bibleKey });
+const giveApk = makeGiver(WIN ? join(ROOT, "tablet", "vachanam-tab.apk") : join(DEV, "vachanam-tab.apk"));
 const tablet = makeTablet(join(DATA, "tablet.json"), process.env.CAPTIONS_TABLET);
 
 type Job = { file: string; link?: string; title: string; lang: string; state: "working" | "done" | "failed"; progress: Omit<Progress, "step"> & { step: number }; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
@@ -187,7 +195,7 @@ async function thumb(path: string) {
 }
 
 const checkUpdate = async () => {
-  if (config.updateSources && config.updateKey) update = await findUpdate(config.updateSources, config.updateKey, VERSION);
+  update = await findUpdate([process.env.CAPTIONS_SOURCE ?? SOURCE, ...(config.updateSources ?? [])], PUBLIC_KEY, VERSION);
 };
 
 const state = () => ({
@@ -195,7 +203,6 @@ const state = () => ({
   online,
   netError: online ? "" : netError,
   settings,
-  tabletApp: config.updateSources?.at(-1) ? new URL("/tab", config.updateSources.at(-1)).href : null,
   bibles: BIBLE_LANGUAGES,
   nkjv: !!config.bibleKey,
   languages: LANGUAGES.map(({ code, name, native, also }) => ({ code, name, native, also })),
@@ -212,10 +219,12 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (path === "bible/books") return Response.json(await bible.books(q("lang")));
     if (path === "bible/find") return Response.json(await bible.find(q("q").slice(0, 200), q("lang")));
     if (path === "bible/chapter") return Response.json(await bible.chapter(q("book"), Number(q("chapter")), q("lang")));
+    if (path === "tablet/app") return Response.json({ ...(await giveApk()), web: `${SOURCE}/${TABLET_APP}` });
+    if (path === "devices") return Response.json(await tablet.devices());
     if (path === "tablet") return Response.json(tablet.state());
     if (path === "tablet/stream") return tablet.stream(req.signal);
     if (path === "tablet/qr") {
-      const at = state().tabletApp;
+      const at = q("from") === "web" ? `${SOURCE}/${TABLET_APP}` : (await giveApk()).url;
       if (!at) return new Response(null, { status: 404 });
       const code = qrcode(0, "M");
       code.addData(at);
@@ -270,6 +279,14 @@ async function api(req: Request, url: URL): Promise<Response> {
         await saveSettings();
       }
       return Response.json({});
+    case "forget":
+      await tablet.forget(body.id ?? "");
+      return Response.json(await tablet.devices());
+    case "report": {
+      const file = await makeReport(reportScript as unknown as string);
+      showInFolder(file);
+      return Response.json({ file });
+    }
     case "pair":
       await tablet.pair(body.code ?? "");
       return Response.json({});
@@ -358,7 +375,10 @@ for (let i = 0; ; i++) {
     server = listen();
     break;
   } catch (e) {
-    if (i > 20) throw e;
+    if (i > 20) {
+      console.error("Could not start", e);
+      process.exit(1);
+    }
     await Bun.sleep(500);
   }
 }

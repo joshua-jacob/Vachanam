@@ -46,3 +46,30 @@ export async function viaCurl(url: string, o: Init): Promise<Response> {
     await rm(head, { force: true });
   }
 }
+
+/** A large file, straight to disk. A broken connection is picked up again from where it stopped. */
+export async function downloadTo(url: string, file: string, size: number, onBytes: (n: number) => void) {
+  const have = () => Bun.file(file).size;
+  if (have() > size) await rm(file, { force: true });
+  const timer = setInterval(() => onBytes(Math.min(size, have())), 500);
+  try {
+    let err = "";
+    for (let i = 0; i < 30 && have() < size; i++) {
+      const before = have();
+      const p = Bun.spawn(
+        // Give up on a line that has gone silent, not on one that is merely slow.
+        [CURL, "-q", "-sSfL", "--proto", "=http,https", "--proto-redir", "=https", "--connect-timeout", "20", "--speed-limit", "200", "--speed-time", "30", "-C", "-",
+          ...(process.platform === "win32" ? ["--ssl-revoke-best-effort"] : []), "-o", file, url],
+        { stdin: "ignore", stdout: "ignore", stderr: "pipe", windowsHide: true },
+      );
+      err = (await new Response(p.stderr).text()).trim();
+      const code = await p.exited;
+      if (code === 22) break; // Not there, or not allowed: asking again will not help.
+      if (have() > before) i = 0;
+      if (have() < size) await Bun.sleep(3000);
+    }
+    if (have() !== size) throw new Error(`Download failed: ${url.split("/").at(-1)} ${have()}/${size} ${err}`);
+  } finally {
+    clearInterval(timer);
+  }
+}

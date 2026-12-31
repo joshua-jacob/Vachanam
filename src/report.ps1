@@ -1,4 +1,4 @@
-# Collects what is needed to see why the app failed, and sends it to Joshua's Mac only. Never reads the AI key.
+# Collects what is needed to see why the app failed, for Joshua only. Never reads the AI key.
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 $data = Join-Path $env:LOCALAPPDATA 'VideoCaptionsData'
@@ -26,6 +26,15 @@ Add 'names' { Resolve-DnsName generativelanguage.googleapis.com -ErrorAction Sto
 Add 'network' { Get-NetConnectionProfile | Select-Object Name, InterfaceAlias, IPv4Connectivity, IPv6Connectivity | Format-List; Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias, IPAddress | Format-Table; (netsh winhttp show proxy) -join ' ' }
 Add 'working files' { Get-ChildItem (Join-Path $data 'work') -Recurse -File | Where-Object { $_.FullName -notlike '*\fonts\*' } | Select-Object LastWriteTime, Length, FullName | Format-Table -AutoSize }
 Add 'log' { Get-Content (Join-Path $data 'log.txt') -Tail 250 -Encoding UTF8 }
-$bytes = [Text.Encoding]::UTF8.GetBytes(($out -join "`n"))
-try { Invoke-RestMethod '__BASE__/report' -Method Post -Body $bytes -ContentType 'text/plain; charset=utf-8' | Out-Null; Write-Host '  Sent to Joshua. You can close this window.' -ForegroundColor Green }
-catch { Write-Host "  Could not send: $_" -ForegroundColor Red }
+$text = $out -join "`r`n"
+$base = '__BASE__'
+$sent = $false
+if ($base -match '^http://(192\.168|10|172)\.') {
+  try { Invoke-RestMethod "$base/report" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($text)) -ContentType 'text/plain; charset=utf-8' -TimeoutSec 10 | Out-Null; $sent = $true; Write-Host '  Sent to Joshua. You can close this window.' -ForegroundColor Green } catch { }
+}
+if (-not $sent) {
+  $file = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Vachanam report.txt'
+  [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding $true))
+  Write-Host '  Saved on the desktop as "Vachanam report". Please send that file to Joshua.' -ForegroundColor Green
+  Write-Output $file
+}

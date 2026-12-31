@@ -7,7 +7,8 @@
     "test": "CAPTIONS_HEDGE=1 bun test",
     "check": "tsc --noEmit",
     "release": "bun release.ts",
-    "share": "caffeinate -i bun share.ts"
+    "share": "caffeinate -i bun share.ts",
+    "publish": "bun publish.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

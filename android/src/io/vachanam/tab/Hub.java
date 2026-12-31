@@ -30,7 +30,8 @@ final class Hub {
 
     private final SecureRandom random = new SecureRandom();
     private final SharedPreferences prefs;
-    private final String id, token, name;
+    private final String id, name;
+    private volatile String token;
     private volatile String code;
     private int wrong;
     volatile boolean sharing;
@@ -113,6 +114,12 @@ final class Hub {
                 }
                 reply(out, ok ? "200 OK" : "403 Forbidden", ok ? "{\"token\":\"" + token + "\"}" : "{}");
                 tell();
+            } else if (path.startsWith("/unpair?token=")) {
+                boolean ok = same(arg, token);
+                // A new secret: whoever held the old one, and is watching now, is out.
+                if (ok) synchronized (this) { prefs.edit().remove("token").putBoolean("paired", false).commit(); token = keep("token"); newCode(); }
+                reply(out, ok ? "200 OK" : "403 Forbidden", "{}");
+                tell();
             } else if (path.startsWith("/stream?token=")) {
                 if (!same(arg, token)) reply(out, "403 Forbidden", "{}");
                 else if (!sharing) reply(out, "409 Conflict", "{}");
@@ -136,7 +143,8 @@ final class Hub {
             out.write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
             out.flush();
             Runnable r = needKeyFrame; if (r != null) r.run();
-            while (sharing) {
+            String mine = token;
+            while (sharing && mine.equals(token)) {
                 byte[] f = v.queue.poll(1, TimeUnit.SECONDS);
                 // An empty message keeps the line alive and notices a laptop that has gone.
                 if (f == null) f = new byte[]{0, 0, 0, 1, 0};

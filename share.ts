@@ -47,6 +47,8 @@ Bun.serve({
     }
     if (rest === "config.json")
       return Response.json({ geminiKey: key, bibleKey: (await Bun.file(join(root, "bible-key.txt")).text().catch(() => "")).trim() || undefined, updateSources: sources, updateKey: await Bun.file(join(root, "dist/public-key.pem")).text() });
+    const asset = Bun.file(join(root, "dist/assets", rest));
+    if (/^[\w][\w.\-]*$/.test(rest) && (await asset.exists())) return new Response(asset);
     if (rest !== "latest.json" && !rest.startsWith("files/")) return new Response(null, { status: 404 });
     const file = normalize(join(root, "dist", rest));
     if (!file.startsWith(join(root, "dist") + "/") || !(await Bun.file(file).exists())) return new Response(null, { status: 404 });
