@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cuesFromTranslation, toSentences, toSrt, width } from "../src/captions";
 import { LANGUAGES } from "../src/languages";
+import { rightScript } from "../src/gemini";
 import { cutPoints, makeCaptions, type Progress } from "../src/pipeline";
 import { findUpdate, installUpdate, newer } from "../src/update";
 
@@ -124,3 +125,57 @@ test("updates: only newer, only signed, only undamaged", async () => {
   expect(await readdir(root)).toContain("VideoCaptions.exe.old");
   s.stop(true);
 });
+
+test("every language's own name can be drawn with its font", () => {
+  for (const l of LANGUAGES) {
+    const chars = [...new Set(l.native.normalize("NFC"))].map((c) => c.codePointAt(0)!.toString(16));
+    const have = Bun.spawnSync(["fc-scan", "-f", "%{family}|%{charset}\n", join(import.meta.dir, "../assets/fonts")]).stdout.toString().split("\n").find((x) => x.startsWith(l.font + "|"));
+    expect(have, l.name).toBeTruthy();
+    const ranges = have!.split("|")[1]!.split(" ").map((r) => r.split("-").map((h) => parseInt(h, 16)));
+    for (const c of chars) expect(ranges.some(([a, b]) => parseInt(c, 16) >= a! && parseInt(c, 16) <= (b ?? a!)), `${l.name} U+${c}`).toBe(true);
+  }
+});
+
+test("a long video cut off halfway carries on from the saved pieces, in step with the sound", async () => {
+  const f = await video("long.mp4", "320x180", 290);
+  fakeAI("hi");
+  const stop = new AbortController();
+  await expect(make(f, "hi", (p) => p.step === 4 && p.detail === "Part 2 of 2" && stop.abort(), stop.signal)).rejects.toThrow();
+  const heard = calls.length;
+  const seen: Progress[] = [];
+  const r = await make(f, "hi", (p) => seen.push(p));
+  expect(calls.length).toBe(heard);
+  expect(seen.some((p) => p.detail === "Part 1 of 2" && p.step === 4)).toBe(true);
+  seen.forEach((p, i) => i && expect(p.percent).toBeGreaterThanOrEqual(seen[i - 1]!.percent));
+  const times = (file: string) => Bun.spawnSync(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", file]).stdout.toString().trim().split("\n").map(parseFloat).sort((a, b) => a - b);
+  const [a, b] = [times(f), times(r.video)];
+  expect(b.length).toBe(a.length);
+  expect(Math.max(...a.map((t, i) => Math.abs(t - b[i]!)))).toBeLessThan(0.05);
+}, 60_000);
+
+test("no internet: waits, then carries on by itself", async () => {
+  const f = await video("offline.mp4", "320x180");
+  let n = 0;
+  fakeAI("hi", () => { if (n++ < 1) throw new TypeError("Unable to connect"); return undefined; });
+  const seen: Progress[] = [];
+  await make(f, "hi", (p) => seen.push(p));
+  expect(seen.some((p) => p.detail?.startsWith("Waiting for the internet"))).toBe(true);
+}, 30_000);
+
+test("captions in the wrong script are refused", () => {
+  const ml = LANGUAGES.find((l) => l.code === "ml")!, hi = LANGUAGES.find((l) => l.code === "hi")!, ur = LANGUAGES.find((l) => l.code === "ur")!;
+  expect(rightScript("नमस्कारं കൂട്ടുകാരെ", ml)).toBe(false);
+  expect(rightScript("നമസ്കാരം WhatsApp 2026।", ml)).toBe(true);
+  expect(rightScript(SAY.hi!, hi)).toBe(true);
+  expect(rightScript(SAY.ur!, ur)).toBe(true);
+  for (const l of LANGUAGES) expect(rightScript(l.native, l)).toBe(true);
+});
+
+test("a silent model does not hold things up", async () => {
+  const f = await video("silent.mp4", "320x180");
+  fakeAI("ml");
+  const quick = globalThis.fetch;
+  globalThis.fetch = ((url: any, init: any) => (/gemini-3\.[86]-flash:/.test(String(url)) ? new Promise((_, no) => init.signal.addEventListener("abort", () => no(init.signal.reason))) : quick(url, init))) as any;
+  const r = await make(f, "ml");
+  expect(await Bun.file(r.srt).text()).toContain("മീൻ");
+}, 20_000);

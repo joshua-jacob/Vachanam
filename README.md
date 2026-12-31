@@ -20,4 +20,4 @@ It runs on the PC. The AI is Google Gemini's free tier. This Mac only hands out 
 ## When something goes wrong
 The log is `%LOCALAPPDATA%\VideoCaptionsData\log.txt` on the PC.
 
-`bun test` checks everything except the real AI.
+`bun run test` checks everything except the real AI.

@@ -40,6 +40,11 @@ export function openFile(path: string) {
   if (WIN) void ps(`Invoke-Item -LiteralPath $env:OPEN_PATH`, { OPEN_PATH: path });
   else Bun.spawn(["open", path]);
 }
+/** The Windows list of nearby Wi-Fi networks, the one from the taskbar. */
+export function openWifi() {
+  if (WIN) void ps(`Start-Process 'ms-availablenetworks:'`);
+  else Bun.spawn(["open", "x-apple.systempreferences:com.apple.wifi-settings-extension"]);
+}
 export function showInFolder(path: string) {
   if (WIN) void ps(`Start-Process explorer.exe -ArgumentList ('/select,"'+$env:OPEN_PATH+'"')`, { OPEN_PATH: path });
   else Bun.spawn(["open", "-R", path]);
@@ -53,6 +58,33 @@ export function openWindow(url: string) {
     .find(existsSync);
   if (edge) Bun.spawn([edge, `--app=${url}`, "--start-maximized"], { stdio: ["ignore", "ignore", "ignore"] }).unref();
   else void ps(`Start-Process $env:OPEN_PATH`, { OPEN_PATH: url });
+}
+
+/** True when the laptop is running on its battery. */
+let power: (() => boolean) | undefined;
+export async function onBattery(): Promise<boolean> {
+  if (!WIN) return false;
+  try {
+    if (!power) {
+      const { dlopen, ptr } = await import("bun:ffi");
+      const k = dlopen("kernel32.dll", { GetSystemPowerStatus: { args: ["ptr"], returns: "i32" } });
+      power = () => {
+        const b = new Uint8Array(12);
+        return k.symbols.GetSystemPowerStatus(ptr(b)) !== 0 && b[0] === 0;
+      };
+    }
+    return power();
+  } catch {
+    return false;
+  }
+}
+
+/** While a video is unfinished, open the app at the next sign-in so it carries on. Windows clears this itself once used. */
+export async function reopenAfterRestart(yes: boolean) {
+  if (!WIN) return;
+  const key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+  await Bun.spawn(["reg.exe", ...(yes ? ["add", key, "/v", "VideoCaptions", "/t", "REG_SZ", "/d", `"${process.execPath}"`, "/f"] : ["delete", key, "/v", "VideoCaptions", "/f"])],
+    { stdio: ["ignore", "ignore", "ignore"], windowsHide: true }).exited;
 }
 
 /** Tell Windows somebody is using the computer, so it does not go to sleep mid-video. */

@@ -1,4 +1,4 @@
-export type Language = { code: string; name: string; native: string; font: string };
+export type Language = { code: string; name: string; native: string; font: string; /** Other names people search for. */ also?: string };
 
 export const LANGUAGES: Language[] = [
   { code: "ml", name: "Malayalam", native: "മലയാളം", font: "Noto Sans Malayalam" },
@@ -6,14 +6,23 @@ export const LANGUAGES: Language[] = [
   { code: "ta", name: "Tamil", native: "தமிழ்", font: "Noto Sans Tamil" },
   { code: "te", name: "Telugu", native: "తెలుగు", font: "Noto Sans Telugu" },
   { code: "kn", name: "Kannada", native: "ಕನ್ನಡ", font: "Noto Sans Kannada" },
-  { code: "bn", name: "Bengali", native: "বাংলা", font: "Noto Sans Bengali" },
+  { code: "bn", name: "Bengali", native: "বাংলা", font: "Noto Sans Bengali", also: "Bangla" },
   { code: "mr", name: "Marathi", native: "मराठी", font: "Noto Sans Devanagari" },
   { code: "gu", name: "Gujarati", native: "ગુજરાતી", font: "Noto Sans Gujarati" },
-  { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", font: "Noto Sans Gurmukhi" },
-  { code: "or", name: "Odia", native: "ଓଡ଼ିଆ", font: "Noto Sans Oriya" },
+  { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", font: "Noto Sans Gurmukhi", also: "Panjabi" },
+  { code: "or", name: "Odia", native: "ଓଡ଼ିଆ", font: "Noto Sans Oriya", also: "Oriya" },
   { code: "as", name: "Assamese", native: "অসমীয়া", font: "Noto Sans Bengali" },
   { code: "ur", name: "Urdu", native: "اردو", font: "Noto Naskh Arabic" },
   { code: "ne", name: "Nepali", native: "नेपाली", font: "Noto Sans Devanagari" },
   { code: "sa", name: "Sanskrit", native: "संस्कृतम्", font: "Noto Sans Devanagari" },
+  { code: "kok", name: "Konkani", native: "कोंकणी", font: "Noto Sans Devanagari" },
+  { code: "mai", name: "Maithili", native: "मैथिली", font: "Noto Sans Devanagari" },
+  { code: "bho", name: "Bhojpuri", native: "भोजपुरी", font: "Noto Sans Devanagari" },
+  { code: "doi", name: "Dogri", native: "डोगरी", font: "Noto Sans Devanagari" },
+  { code: "brx", name: "Bodo", native: "बड़ो", font: "Noto Sans Devanagari" },
+  { code: "sd", name: "Sindhi", native: "سنڌي", font: "Noto Naskh Arabic" },
+  { code: "ks", name: "Kashmiri", native: "کٲشُر", font: "Noto Naskh Arabic" },
+  { code: "mni", name: "Manipuri", native: "মৈতৈলোন্", font: "Noto Sans Bengali", also: "Meitei Meiteilon" },
+  { code: "sat", name: "Santali", native: "ᱥᱟᱱᱛᱟᱲᱤ", font: "Noto Sans Ol Chiki" },
   { code: "en", name: "English", native: "English", font: "Noto Sans" },
 ];

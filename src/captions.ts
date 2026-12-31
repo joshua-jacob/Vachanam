@@ -100,7 +100,8 @@ export const toSrt = (cues: Cue[]) =>
   "\uFEFF" +
   cues.map((c, i) => `${i + 1}\r\n${clock(c.start, 1000, ",", 2)} --> ${clock(c.end, 1000, ",", 2)}\r\n${c.text}\r\n`).join("\r\n");
 
-export const maxLetters = (w: number, h: number) => (w >= h ? 48 : 38);
+/** About two lines. English letters are narrower than Indian ones, so more of them fit. */
+export const maxLetters = (w: number, h: number, lang: Language) => (lang.code === "en" ? (w >= h ? 76 : 50) : w >= h ? 48 : 38);
 
 export function toAss(cues: Cue[], w: number, h: number, lang: Language) {
   const size = Math.round(w >= h ? h * 0.062 : w * 0.068);

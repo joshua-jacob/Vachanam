@@ -2,10 +2,10 @@ import { mkdirSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
-import { PlainError } from "./gemini";
+import { PlainError, WaitError } from "./gemini";
 import { LANGUAGES } from "./languages";
 import { makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
-import { openFile, openWindow, pickFolder, pickVideo, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
+import { onBattery, openFile, openWifi, openWindow, pickFolder, pickVideo, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
 import { findUpdate, installUpdate } from "./update";
 import page from "./ui.html" with { type: "text" };
 import { VERSION } from "./version";
@@ -55,25 +55,66 @@ const saveSettings = async () => {
   await rename(settingsFile + ".tmp", settingsFile);
 };
 
-type Job = { file: string; lang: string; state: "working" | "done" | "failed"; progress: Progress; result?: Result; error?: string; stop: AbortController };
+type Job = { file: string; lang: string; state: "working" | "done" | "failed"; progress: Progress; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
 let job: Job | null = null;
 let update: Awaited<ReturnType<typeof findUpdate>> = null;
 let updating: { percent: number; error?: string } | null = null;
 let seen = Date.now();
+let battery = false;
+
+/** Can we reach the AI? Any answer at all counts, so this is a real test and not just "Wi-Fi is on". */
+let online = true;
+const NET = process.env.CAPTIONS_NET_URL ?? "https://generativelanguage.googleapis.com/";
+void (async () => {
+  for (let missed = 0; ; ) {
+    const ok = await fetch(NET, { method: "HEAD", signal: AbortSignal.timeout(6000) }).then(() => true, () => false);
+    missed = ok ? 0 : missed + 1;
+    // Two misses in a row: one slow answer is not worth worrying him about.
+    online = missed < 2;
+    await Bun.sleep(ok ? 10_000 : 2000);
+  }
+})();
+
+// The job is written down, so closing the lid, a flat battery or a restart never loses it.
+const jobFile = join(DATA, "job.json");
+const remember = async () => {
+  if (!job) return rm(jobFile, { force: true });
+  const { file, lang, state, result, error } = job;
+  await Bun.write(jobFile + ".tmp", JSON.stringify({ file, lang, state, result, error }));
+  await rename(jobFile + ".tmp", jobFile);
+};
 
 async function start(file: string, code: string) {
   const lang = LANGUAGES.find((l) => l.code === code);
   if (!lang) throw new PlainError("Please choose a language.");
   if (job?.state === "working") throw new PlainError("Another video is still being made. Please wait for it to finish.");
   if (updating && !updating.error) throw new PlainError("The app is updating. Please wait a moment.");
-  const me: Job = { file, lang: code, state: "working", progress: { step: 1, percent: 0, message: "Starting" }, stop: new AbortController() };
+  const me: Job = { file, lang: code, state: "working", progress: { step: 1, percent: 0, message: "Starting" }, since: Date.now(), stop: new AbortController() };
   job = me;
   settings.lang = code;
   await saveSettings();
+  await remember();
+  await reopenAfterRestart(true).catch(() => {});
   const sleepAgain = await stayAwake();
+  const watchPower = setInterval(async () => (battery = await onBattery()), 5000);
+  battery = await onBattery();
   try {
     if (!config.geminiKey) throw new PlainError("The AI key is missing. Please ask Joshua to add it.");
-    me.result = await makeCaptions({ file, lang, outDir: settings.output, workRoot: WORK, key: config.geminiKey, tools: TOOLS, signal: me.stop.signal, report: (p) => (me.progress = p) });
+    for (;;) {
+      try {
+        me.result = await makeCaptions({ file, lang, outDir: settings.output, workRoot: WORK, key: config.geminiKey, tools: TOOLS, signal: me.stop.signal, report: (p) => ((me.progress = p), (me.waiting = undefined)) });
+        break;
+      } catch (e) {
+        if (!(e instanceof WaitError)) throw e;
+        me.waiting = e.message;
+        const until = Date.now() + e.minutes * 60_000;
+        // Short naps against the real clock, so time spent asleep counts too.
+        while (Date.now() < until) {
+          await Bun.sleep(1000);
+          me.stop.signal.throwIfAborted();
+        }
+      }
+    }
     me.state = "done";
   } catch (e) {
     if (me.stop.signal.aborted) {
@@ -85,6 +126,11 @@ async function start(file: string, code: string) {
     }
   } finally {
     sleepAgain();
+    clearInterval(watchPower);
+    await remember().catch((e) => console.error(e));
+    await reopenAfterRestart(false).catch(() => {});
+    // He may have closed the window long ago: bring it back to say how it went.
+    if (job === me && Date.now() - seen > 90_000 && !process.env.CAPTIONS_NO_WINDOW) openWindow(ORIGIN);
   }
 }
 
@@ -125,9 +171,10 @@ const checkUpdate = async () => {
 
 const state = () => ({
   version: VERSION,
+  online,
   settings,
-  languages: LANGUAGES.map(({ code, name, native }) => ({ code, name, native })),
-  job: job && { file: job.file, name: basename(job.file, extname(job.file)), lang: job.lang, state: job.state, progress: job.progress, error: job.error, result: job.result },
+  languages: LANGUAGES.map(({ code, name, native, also }) => ({ code, name, native, also })),
+  job: job && { file: job.file, name: basename(job.file, extname(job.file)), lang: job.lang, state: job.state, progress: job.progress, waiting: job.waiting, since: job.since, battery: battery && job.state === "working", error: job.error, result: job.result },
   update: update && { version: update.manifest.version, notes: update.manifest.notes },
   updating,
 });
@@ -173,7 +220,13 @@ async function api(req: Request, url: URL): Promise<Response> {
       job?.stop.abort();
       return Response.json({});
     case "clear":
-      if (job && job.state !== "working") job = null;
+      if (job && job.state !== "working") {
+        job = null;
+        await remember();
+      }
+      return Response.json({});
+    case "wifi":
+      openWifi();
       return Response.json({});
     case "watch":
       if (job?.result) openFile(job.result.video);
@@ -239,6 +292,13 @@ for (let i = 0; ; i++) {
   }
 }
 if (!process.argv.includes("--updated") && !process.env.CAPTIONS_NO_WINDOW) openWindow(ORIGIN);
+
+// Pick up whatever was going on when the app last stopped.
+const last = await loadJson(jobFile);
+if (last.file && !job) {
+  if (last.state === "working") void start(last.file, last.lang).catch((e) => console.error(e));
+  else job = { ...last, progress: { step: 4, percent: 100, message: "" }, since: Date.now(), stop: new AbortController() };
+}
 
 void checkUpdate();
 setInterval(checkUpdate, 30 * 60_000);
