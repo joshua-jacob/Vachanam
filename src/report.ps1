@@ -19,6 +19,11 @@ Add 'ransomware protection (1 = on)' { (Get-MpPreference).EnableControlledFolder
 Add 'blocked by Windows' { Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; Id = 1123, 1127, 1116, 1117 } -MaxEvents 8 | Select-Object TimeCreated, Id, Message | Format-List }
 Add 'antivirus' { Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | Select-Object displayName }
 Add 'disks' { Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n = 'FreeGB'; e = { [math]::Round($_.Free / 1GB, 1) } } }
+Add 'what the app says' { $s = Invoke-RestMethod 'http://127.0.0.1:47811/api/state' -TimeoutSec 5; "version=$($s.version) online=$($s.online) error=$($s.netError)" }
+Add 'clock' { Get-Date -Format o; (Get-TimeZone).Id }
+Add 'internet from Windows' { foreach ($u in 'https://generativelanguage.googleapis.com/', 'https://www.gstatic.com/generate_204', 'http://www.msftconnecttest.com/connecttest.txt') { "$u  " + (curl.exe -s -S -o NUL -m 8 -w '%{http_code} %{time_total}s %{remote_ip}' $u 2>&1) } }
+Add 'names' { Resolve-DnsName generativelanguage.googleapis.com -ErrorAction Stop | Select-Object -First 4 Type, IPAddress | Format-Table }
+Add 'network' { Get-NetConnectionProfile | Select-Object Name, InterfaceAlias, IPv4Connectivity, IPv6Connectivity | Format-List; Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias, IPAddress | Format-Table; (netsh winhttp show proxy) -join ' ' }
 Add 'working files' { Get-ChildItem (Join-Path $data 'work') -Recurse -File | Where-Object { $_.FullName -notlike '*\fonts\*' } | Select-Object LastWriteTime, Length, FullName | Format-Table -AutoSize }
 Add 'log' { Get-Content (Join-Path $data 'log.txt') -Tail 250 -Encoding UTF8 }
 $bytes = [Text.Encoding]::UTF8.GetBytes(($out -join "`n"))

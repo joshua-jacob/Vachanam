@@ -79,14 +79,17 @@ let updating: { percent: number; error?: string } | null = null;
 let seen = Date.now();
 let battery = false;
 
-/** Can we reach the AI? Any answer at all counts, so this is a real test and not just "Wi-Fi is on". */
+/** Any answer from any of these means there is internet. One of them failing says nothing about the Wi-Fi. */
 let online = true;
-const NET = process.env.CAPTIONS_NET_URL ?? "https://generativelanguage.googleapis.com/";
+let netError = "";
+const NETS = process.env.CAPTIONS_NET_URL ? [process.env.CAPTIONS_NET_URL] : ["https://generativelanguage.googleapis.com/", "https://www.gstatic.com/generate_204", "http://www.msftconnecttest.com/connecttest.txt"];
 void (async () => {
   for (let missed = 0; ; ) {
-    const ok = await fetch(NET, { method: "HEAD", signal: AbortSignal.timeout(6000) }).then(() => true, () => false);
+    const errors: string[] = [];
+    const ok = await Promise.any(NETS.map((u) => fetch(u, { signal: AbortSignal.timeout(8000) }).then((r) => void r.body?.cancel(), (e) => { errors.push(`${new URL(u).host}: ${e?.name} ${e?.code ?? ""} ${e?.message}`); throw e; }))).then(() => true, () => false);
     missed = ok ? 0 : missed + 1;
-    // Two misses in a row: one slow answer is not worth worrying him about.
+    if (missed === 2) console.error("No internet:", (netError = errors.join(" | ")));
+    if (ok && !online) console.log("Internet is back");
     online = missed < 2;
     await Bun.sleep(ok ? 10_000 : 2000);
   }
@@ -185,6 +188,7 @@ const checkUpdate = async () => {
 const state = () => ({
   version: VERSION,
   online,
+  netError: online ? "" : netError,
   settings,
   tabletApp: config.updateSources?.at(-1) ? new URL("/tab", config.updateSources.at(-1)).href : null,
   bibles: BIBLE_LANGUAGES,

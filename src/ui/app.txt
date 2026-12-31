@@ -60,10 +60,10 @@ function draw() {
   if (up) $("uFill").style.width = S.updating.percent + "%";
   if (show === "home") {
     const l = S.languages.find((x) => x.code === lang);
-    $("goBtn").disabled = !!copying || !chosen || !l || off;
+    $("goBtn").disabled = !!copying || !chosen || !l;
     $("need").className = note ? "bad" : "";
     $("sources").hidden = !!chosen; $("chosen").hidden = !chosen;
-    $("need").textContent = note || (copying ? copying : !chosen ? "First, choose a video." : !l ? "Now choose a language." : off ? "Connect to the Wi-Fi first. This button will then work." : `${chosen.name} → ${l.name} captions`);
+    $("need").textContent = note || (copying ? copying : !chosen ? "First, choose a video." : !l ? "Now choose a language." : off ? "The internet seems to be off. You can still press the button: it will start when the internet is back." : `${chosen.name} → ${l.name} captions`);
   }
   if (j && show === "working") {
     const p = j.progress, n = Math.floor(p.percent);

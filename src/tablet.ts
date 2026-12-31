@@ -1,3 +1,4 @@
+import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { PlainError } from "./gemini";
@@ -26,6 +27,16 @@ export function makeTablet(file: string, fixed?: string) {
       return null;
     }
   };
+  /** Is anything listening there? A bare knock, closed at once, so hundreds of them do not hold up the rest of the app. */
+  const knock = (at: string) =>
+    new Promise<boolean>((done) => {
+      const [host, port] = at.split(":") as [string, string];
+      const s = connect({ host, port: Number(port) });
+      const end = (v: boolean) => { clearTimeout(t); s.destroy(); done(v); };
+      const t = setTimeout(() => end(false), 500);
+      s.on("connect", () => end(true));
+      s.on("error", () => end(false));
+    });
   /** Every address on the networks we are on. When the tablet is the hotspot it is usually the first. */
   const around = () => {
     if (fixed) return [fixed];
@@ -52,7 +63,11 @@ export function makeTablet(file: string, fixed?: string) {
       } else if (!found || ++misses > 2) {
         found = null;
         const hosts = around();
-        for (let i = 0; i < hosts.length && !found; i += 64) found = (await Promise.all(hosts.slice(i, i + 64).map((h) => hello(h, 700)))).find(Boolean) ?? null;
+        for (let i = 0; i < hosts.length && !found; i += 32) {
+          const some = hosts.slice(i, i + 32);
+          const open = await Promise.all(some.map(knock));
+          for (const [k, yes] of open.entries()) if (yes) found ??= await hello(some[k]!, 1500);
+        }
         if (found && found.host !== known.host) {
           known.host = found.host;
           await save();
