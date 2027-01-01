@@ -28,6 +28,19 @@
     <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search for a language, for example Malayalam" aria-label="Search for a language">
     <div class="langs" id="langs"></div>
     <div id="noLang" hidden><p>No language matches that. Check the spelling, or see them all.</p><button id="allBtn">Show all languages</button></div>
+    <h1>3. Choose how the captions look</h1>
+    <div class="look">
+      <div class="lookLeft"><div id="screenBox"><img id="lookPic" alt="" hidden><div id="cap" tabindex="0" role="slider" aria-label="Caption position. Use the arrow keys to move it." aria-valuenow="0"></div></div>
+      <p class="soft">Press the words, hold, and drag them where you want them.</p></div>
+      <div class="lookRight">
+        <div><b>Place</b><div class="row"><button data-y="0.2">Top</button><button data-y="0.56">Middle</button><button data-y="0.94">Bottom</button></div></div>
+        <div><b>Size</b><div class="row nowrap"><button id="sizeDown" aria-label="Smaller">A−</button><input id="size" type="range" min="0.6" max="2" step="0.05" aria-label="Size"><button id="sizeUp" aria-label="Bigger">A+</button></div></div>
+        <div><b>Colour</b><div class="row" id="colors"></div></div>
+        <div><b>Background</b><div class="row"><button data-back="outline">None</button><button data-back="box">Box behind</button></div></div>
+        <button id="lookReset">Put it back to normal</button>
+      </div>
+    </div>
+    <label class="tick"><input type="checkbox" id="clean"><span><b>Also remove noise from the finished video</b><br><span class="soft">If the speech is hard to hear, the app always cleans the sound for itself before writing the captions. Tick this to hear the cleaner sound too.</span></span></label>
     <div class="bar" id="goBar"><p id="need" role="status"></p><button class="go" id="goBtn">Make captions</button></div>
   </section>
 
@@ -44,6 +57,7 @@
   <section id="done" class="panel" hidden>
     <h1 style="color:var(--ok)">✓ Your video is ready</h1><p class="path" id="dName"></p>
     <div class="row"><button class="go" id="watchBtn">Watch video</button><button id="revealBtn">Open the folder</button><button data-new>Make another video</button></div>
+    <p class="tip" id="hard" style="margin-top:28px" hidden>The speech in this video was hard to hear, even after cleaning the sound. Please watch it once before you share it: some words may be wrong.</p>
     <p class="soft" style="margin-top:28px">Your original video has not been changed.</p>
   </section>
 
@@ -83,6 +97,7 @@
 <div id="devices"></div>
 <p style="margin-top:34px"><b>Something not working?</b></p><div class="row"><button id="reportBtn">Make a report for Joshua</button><span class="soft" id="reportSaid" role="status"></span></div>
 <div class="row" style="justify-content:space-between;margin-top:34px"><span class="soft" id="ver"></span><button class="go" id="setClose">Close</button></div></dialog>
+<script src="/look.js"></script>
 <script src="/bible.js"></script>
 <script src="/tablet.js"></script>
 <script src="/app.js"></script>

@@ -21,6 +21,7 @@ const found = () => {
   return S.languages.filter((l) => [l.name, l.native, l.also || ""].some((n) => n.toLowerCase().includes(q)));
 };
 function langButtons() {
+  Look.language(S.languages.find((l) => l.code === lang) || S.languages[0]);
   const list = found();
   $("noLang").hidden = list.length > 0;
   $("langs").replaceChildren(...list.map((l) => {
@@ -35,6 +36,7 @@ function langButtons() {
 function choose(x) {
   chosen = x; note = "";
   if (x) $("cPic").src = x.id ? `https://i.ytimg.com/vi/${x.id}/mqdefault.jpg` : "/api/thumb?path=" + encodeURIComponent(x.path);
+  Look.picture(x ? $("cPic").src : null, x && x.id ? !!x.tall : undefined);
   $("cName").textContent = x ? x.name : ""; $("link").value = "";
 }
 const isLink = (t) => /(youtube\.com|youtu\.be)\//i.test(t);
@@ -83,7 +85,7 @@ function draw() {
     $("steps").replaceChildren(...STEPS.slice(5 - j.steps).map((s, i) => { const d = i + 1 < p.step; const li = el("li", d ? "done" : i + 1 === p.step ? "now" : ""); li.append(el("i", "", d ? "✓" : String(i + 1)), el("span", "", s)); return li; }));
     document.title = n + "% – Vachanam";
   } else document.title = show === "done" ? "Ready – Vachanam" : "Vachanam";
-  if (show === "done") $("dName").textContent = j.result.video;
+  if (show === "done") { $("dName").textContent = j.result.video; $("hard").hidden = !j.result.hard; }
   if (show === "failed") $("fMsg").textContent = note || j.error;
 }
 async function tick() {
@@ -96,7 +98,7 @@ async function tick() {
     return;
   }
   if (version && version !== S.version) return location.reload();
-  if (!version) { version = S.version; lang = S.settings.lang || null; langButtons(); }
+  if (!version) { version = S.version; lang = S.settings.lang || null; Look.start(S, post); langButtons(); }
   draw();
 }
 $("search").addEventListener("input", langButtons);

@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { checkKey, PlainError, WaitError } from "./gemini";
 import { LANGUAGES } from "./languages";
+import { tidyLook, type Look } from "./captions";
 import { BIBLE_LANGUAGES, makeBible } from "./bible";
 import { ensureFolder, howLong, makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
 import { makeReport, onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
@@ -16,6 +17,7 @@ import { aboutVideo, download, youtubeId } from "./youtube";
 import page from "./ui/index.html" with { type: "text" };
 import css from "./ui/style.css" with { type: "text" };
 import appJs from "./ui/app.txt" with { type: "text" };
+import lookJs from "./ui/look.txt" with { type: "text" };
 import bibleJs from "./ui/bible.txt" with { type: "text" };
 import tabletJs from "./ui/tablet.txt" with { type: "text" };
 import reportScript from "./report.ps1" with { type: "text" };
@@ -65,7 +67,7 @@ if (!process.argv.includes("--updated")) {
 }
 
 type Config = { geminiKey?: string; bibleKey?: string; updateSources?: string[]; updateKey?: string };
-type Settings = { input: string; output: string; lang?: string; bible?: string };
+type Settings = { input: string; output: string; lang?: string; bible?: string; look?: Look; cleanSound?: boolean };
 const loadJson = async (f: string) => ((await Bun.file(f).exists()) ? Bun.file(f).json().catch(() => ({})) : {});
 const config: Config = await loadJson(join(DATA, "config.json"));
 const settingsFile = join(DATA, "settings.json");
@@ -81,7 +83,7 @@ const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"),
 const giveApk = makeGiver(WIN ? join(ROOT, "tablet", "vachanam-tab.apk") : join(DEV, "vachanam-tab.apk"));
 const tablet = makeTablet(join(DATA, "tablet.json"), process.env.CAPTIONS_TABLET);
 
-type Job = { file: string; link?: string; title: string; lang: string; state: "working" | "done" | "failed"; progress: Omit<Progress, "step"> & { step: number }; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
+type Job = { file: string; link?: string; title: string; lang: string; look?: Look; cleanSound?: boolean; state: "working" | "done" | "failed"; progress: Omit<Progress, "step"> & { step: number }; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
 let job: Job | null = null;
 let update: Awaited<ReturnType<typeof findUpdate>> = null;
 let updating: { percent: number; error?: string } | null = null;
@@ -112,19 +114,19 @@ void (async () => {
 const jobFile = join(DATA, "job.json");
 const remember = async () => {
   if (!job) return rm(jobFile, { force: true });
-  const { file, link, title, lang, state, result, error } = job;
-  await Bun.write(jobFile + ".tmp", JSON.stringify({ file, link, title, lang, state, result, error }));
+  const { file, link, title, lang, look, cleanSound, state, result, error } = job;
+  await Bun.write(jobFile + ".tmp", JSON.stringify({ file, link, title, lang, look, cleanSound, state, result, error }));
   await rename(jobFile + ".tmp", jobFile);
 };
 
-async function start(from: { file?: string; link?: string; title?: string }, code: string) {
+async function start(from: { file?: string; link?: string; title?: string; look?: Look; cleanSound?: boolean }, code: string) {
   const lang = LANGUAGES.find((l) => l.code === code);
   if (!lang) throw new PlainError("Please choose a language.");
   if (job?.state === "working") throw new PlainError("Another video is still being made. Please wait for it to finish.");
   if (updating && !updating.error) throw new PlainError("The app is updating. Please wait a moment.");
   const link = from.link ? (youtubeId(from.link) ?? undefined) : undefined;
   if (!link && !from.file) throw new PlainError("Please choose a video first.");
-  const me: Job = { file: from.file ?? "", link, title: from.title || (from.file ? basename(from.file, extname(from.file)) : "YouTube video"), lang: code, state: "working", progress: { step: 1, percent: 0, message: "Starting" }, since: Date.now(), stop: new AbortController() };
+  const me: Job = { file: from.file ?? "", link, title: from.title || (from.file ? basename(from.file, extname(from.file)) : "YouTube video"), lang: code, look: tidyLook(from.look ?? settings.look), cleanSound: from.cleanSound ?? !!settings.cleanSound, state: "working", progress: { step: 1, percent: 0, message: "Starting" }, since: Date.now(), stop: new AbortController() };
   job = me;
   settings.lang = code;
   await saveSettings();
@@ -142,7 +144,7 @@ async function start(from: { file?: string; link?: string; title?: string }, cod
         if (link)
           me.file = await download(link, { ...YT, dir: join(WORK, "youtube"), toolDir: join(DATA, "tools"), signal: me.stop.signal,
             report: (p, detail, left) => { me.progress = { step: 1, percent: (p * share) / 100, message: "Downloading from YouTube", detail, left: left && `download: ${left}` }; me.waiting = undefined; } }, howLong);
-        me.result = await makeCaptions({ file: me.file, lang, outDir: settings.output, workRoot: WORK, key: config.geminiKey, tools: TOOLS, signal: me.stop.signal,
+        me.result = await makeCaptions({ file: me.file, lang, outDir: settings.output, workRoot: WORK, key: config.geminiKey, tools: TOOLS, signal: me.stop.signal, look: me.look, cleanSound: me.cleanSound,
           report: (p) => { me.progress = { ...p, step: p.step + (link ? 1 : 0), percent: share + (p.percent * (100 - share)) / 100 }; me.waiting = undefined; } });
         break;
       } catch (e) {
@@ -205,7 +207,7 @@ const state = () => ({
   settings,
   bibles: BIBLE_LANGUAGES,
   keys: { ai: !!config.geminiKey, bible: !!config.bibleKey },
-  languages: LANGUAGES.map(({ code, name, native, also }) => ({ code, name, native, also })),
+  languages: LANGUAGES.map(({ code, name, native, also, font }) => ({ code, name, native, also, font })),
   job: job && { file: job.file, name: job.title, link: job.link && `https://youtu.be/${job.link}`, steps: job.link ? 5 : 4, lang: job.lang, state: job.state, progress: job.progress, waiting: job.waiting, since: job.since, battery: battery && job.state === "working", error: job.error, result: job.result },
   update: update && { version: update.manifest.version, notes: update.manifest.notes },
   updating,
@@ -271,7 +273,7 @@ async function api(req: Request, url: URL): Promise<Response> {
     case "link": {
       const id = youtubeId(body.link ?? "");
       if (!id) throw new PlainError("That is not a YouTube video link. In YouTube press Share, then Copy link, and paste it here.");
-      return Response.json({ link: `https://youtu.be/${id}`, id, name: await aboutVideo(id) });
+      return Response.json({ link: `https://youtu.be/${id}`, id, name: await aboutVideo(id), tall: /\/shorts\//.test(body.link ?? "") });
     }
     case "bible-language":
       if (BIBLE_LANGUAGES.some((l) => l.code === body.lang)) {
@@ -279,6 +281,13 @@ async function api(req: Request, url: URL): Promise<Response> {
         await saveSettings();
       }
       return Response.json({});
+    case "look": {
+      const b = body as { look?: Look; cleanSound?: unknown };
+      if (b.look) settings.look = tidyLook(b.look);
+      if (typeof b.cleanSound === "boolean") settings.cleanSound = b.cleanSound;
+      await saveSettings();
+      return Response.json({});
+    }
     case "key": {
       // Tried first, so a wrong paste never replaces a key that works. Kept on this computer only, and never sent back to the screen.
       const key = (body.key ?? "").trim(), which = body.which === "bible" ? "bibleKey" : "geminiKey";
@@ -350,10 +359,14 @@ async function api(req: Request, url: URL): Promise<Response> {
   return new Response(null, { status: 404 });
 }
 
+/** The same letters on the little screen as in the finished video. */
+const FONTS: Record<string, string> = { "Noto Sans": "NotoSans", "Noto Naskh Arabic": "NotoNaskhArabic" };
+const FONT_FACES = [...new Set(LANGUAGES.map((l) => l.font))].map((f) => `@font-face{font-family:"${f}";font-weight:700;src:url(/font/${FONTS[f] ?? f.replace(/ /g, "")}.ttf)}`).join("\n");
 const ASSETS: Record<string, [string, string]> = {
   "/": ["text/html", page as unknown as string],
-  "/style.css": ["text/css", css as unknown as string],
+  "/style.css": ["text/css", (css as unknown as string) + FONT_FACES],
   "/app.js": ["text/javascript", appJs as unknown as string],
+  "/look.js": ["text/javascript", lookJs as unknown as string],
   "/bible.js": ["text/javascript", bibleJs as unknown as string],
   "/tablet.js": ["text/javascript", tabletJs as unknown as string],
   "/logo.svg": ["image/svg+xml", logo as unknown as string],
@@ -375,6 +388,8 @@ const listen = () =>
       if (url.pathname === "/") void checkUpdate();
       const asset = ASSETS[url.pathname];
       if (asset) return new Response(asset[1], { headers: { "Content-Type": `${asset[0]}; charset=utf-8`, "Cache-Control": "no-store" } });
+      const font = /^\/font\/(Noto\w+)\.ttf$/.exec(url.pathname)?.[1];
+      if (font) return new Response(Bun.file(join(TOOLS.fonts, `${font}.ttf`)), { headers: { "Content-Type": "font/ttf", "Cache-Control": "max-age=86400" } });
       if (!url.pathname.startsWith("/api/")) return new Response(null, { status: 404 });
       try {
         return await api(req, url);
@@ -403,7 +418,7 @@ if (!process.argv.includes("--updated") && !process.env.CAPTIONS_NO_WINDOW) open
 // Pick up whatever was going on when the app last stopped.
 const last = await loadJson(jobFile);
 if ((last.file || last.link) && !job) {
-  if (last.state === "working") void start({ file: last.link ? undefined : last.file, link: last.link && `https://youtu.be/${last.link}`, title: last.title }, last.lang).catch((e) => console.error(e));
+  if (last.state === "working") void start({ file: last.link ? undefined : last.file, link: last.link && `https://youtu.be/${last.link}`, title: last.title, look: last.look, cleanSound: last.cleanSound }, last.lang).catch((e) => console.error(e));
   else job = { title: basename(last.file, extname(last.file)), ...last, progress: { step: 4, percent: 100, message: "" }, since: Date.now(), stop: new AbortController() };
 }
 

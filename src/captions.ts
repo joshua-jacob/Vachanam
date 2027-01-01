@@ -100,13 +100,40 @@ export const toSrt = (cues: Cue[]) =>
   "\uFEFF" +
   cues.map((c, i) => `${i + 1}\r\n${clock(c.start, 1000, ",", 2)} --> ${clock(c.end, 1000, ",", 2)}\r\n${c.text}\r\n`).join("\r\n");
 
-/** About two lines. English letters are narrower than Indian ones, so more of them fit. */
-export const maxLetters = (w: number, h: number, lang: Language) => (lang.code === "en" ? (w >= h ? 76 : 50) : w >= h ? 48 : 38);
+/** Where the captions go and how they look. x and y are 0..1 of the picture: the middle of the caption's bottom line. */
+export type Look = { x: number; y: number; size: number; color: string; back: "outline" | "box" };
+export const LOOK: Look = { x: 0.5, y: 0.94, size: 1, color: "#ffffff", back: "outline" };
 
-export function toAss(cues: Cue[], w: number, h: number, lang: Language) {
-  const size = Math.round(w >= h ? h * 0.062 : w * 0.068);
-  const side = Math.round(w * 0.06);
-  const bottom = Math.round(w >= h ? h * 0.06 : h * 0.14);
+/** Anything odd from a settings file or the screen becomes something that can be read. */
+export function tidyLook(l?: Partial<Look> | null): Look {
+  const n = (v: unknown, lo: number, hi: number, or: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+  return {
+    x: n(l?.x, 0.3, 0.7, LOOK.x), y: n(l?.y, 0.14, 0.98, LOOK.y), size: n(l?.size, 0.6, 2, LOOK.size),
+    color: /^#[0-9a-f]{6}$/i.test(l?.color ?? "") ? l!.color! : LOOK.color, back: l?.back === "box" ? "box" : "outline",
+  };
+}
+
+/** The caption's box is centred on x, so nearer the side it gets narrower rather than falling off. */
+export const lookWidth = (look: Look) => Math.min(0.88, 2 * Math.min(look.x, 1 - look.x) - 0.06);
+export const lookSize = (w: number, h: number, look: Look) => (w >= h ? h * 0.062 : w * 0.068) * look.size;
+
+/** About two lines. English letters are narrower than Indian ones, so more of them fit. */
+export function maxLetters(w: number, h: number, lang: Language, look: Look = LOOK) {
+  const usual = lang.code === "en" ? (w >= h ? 76 : 50) : w >= h ? 48 : 38;
+  return Math.max(10, Math.round((usual * (lookWidth(look) / 0.88)) / look.size));
+}
+
+export function toAss(cues: Cue[], w: number, h: number, lang: Language, look: Look = LOOK) {
+  const size = Math.round(lookSize(w, h, look));
+  const half = (lookWidth(look) * w) / 2;
+  const left = Math.round(look.x * w - half), right = Math.round(w - look.x * w - half);
+  const bottom = Math.round((1 - look.y) * h);
+  const rgb = look.color.slice(1).toUpperCase();
+  const colour = `&H00${rgb.slice(4)}${rgb.slice(2, 4)}${rgb.slice(0, 2)}`;
+  // Dark letters need a light edge, and the other way round.
+  const light = parseInt(rgb.slice(0, 2), 16) * 0.3 + parseInt(rgb.slice(2, 4), 16) * 0.59 + parseInt(rgb.slice(4), 16) * 0.11 > 110;
+  const edge = light ? "101010" : "FFFFFF";
+  const box = look.back === "box";
   // Encoding -1 lets libass work out the reading direction, which Urdu needs.
   return `[Script Info]
 ScriptType: v4.00+
@@ -117,7 +144,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Main,${lang.font},${size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,${(size * 0.075).toFixed(1)},${(size * 0.03).toFixed(1)},2,${side},${side},${bottom},-1
+Style: Main,${lang.font},${size},${colour},${colour},&H${box ? "30" : "00"}${edge},&H${box ? "30" : "80"}${edge},-1,0,0,0,100,100,0,0,${box ? 3 : 1},${(size * (box ? 0.2 : 0.075)).toFixed(1)},${box ? 0 : (size * 0.03).toFixed(1)},2,${left},${right},${bottom},-1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

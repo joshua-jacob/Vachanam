@@ -1,12 +1,13 @@
 import { mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { cuesFromSpeech, cuesFromTranslation, maxLetters, toAss, toSentences, toSrt, type Word } from "./captions";
+import { BETTER, cleaner, measure, score, unclear, type Heard, type Sound } from "./sound";
+import { cuesFromSpeech, cuesFromTranslation, maxLetters, toAss, toSentences, toSrt, LOOK, type Look, type Word } from "./captions";
 import { PlainError, transcribe, translate } from "./gemini";
 import type { Language } from "./languages";
 
 export type Tools = { ffmpeg: string; ffprobe: string; fonts: string };
 export type Progress = { step: 1 | 2 | 3 | 4; percent: number; message: string; detail?: string; left?: string };
-export type Result = { video: string; srt: string; captions: number };
+export type Result = { video: string; srt: string; captions: number; cleaned?: number; hard?: boolean };
 
 const CHUNK = 600;
 const BATCH = 120;
@@ -104,8 +105,12 @@ export async function makeCaptions(o: {
   key: string;
   tools: Tools;
   signal: AbortSignal;
+  look?: Look;
+  /** Also put the cleaned sound in the finished video. */
+  cleanSound?: boolean;
   report: (p: Progress) => void;
 }): Promise<Result> {
+  const look = o.look ?? LOOK;
   const { file, lang, tools, signal } = o;
   const info = await stat(file).catch(() => null);
   if (!info) throw new PlainError("The video could not be found. It may have been moved. Please choose it again.");
@@ -175,26 +180,54 @@ export async function makeCaptions(o: {
   const parts = cuts.length - 1;
   const words: Word[] = [];
   const spoken: string[] = [];
+  let cleaned = 0, hard = false;
   for (let i = 0; i < parts; i++) {
     const saved = join(work, `speech-${i}.json`);
     let got = await readJson(saved);
     if (!got) {
-      const piece = join(work, `piece-${i}.mp3`);
-      const r = await run([tools.ffmpeg, "-v", "error", "-y", "-ss", String(cuts[i]), "-t", String(cuts[i + 1]! - cuts[i]!), "-i", audio, "-c:a", "libmp3lame", "-b:a", "48k", piece], { signal });
-      if (r.code) throw new Error(r.err);
-      got = await creeping(2, i, parts, "Listening to the speech", async (onWait) => transcribe(await Bun.file(piece).bytes(), { key: o.key, signal, onWait }));
+      const cut = ["-ss", String(cuts[i]), "-t", String(cuts[i + 1]! - cuts[i]!), "-i", audio];
+      const listen = async (name: string, filter: string | null, message: string) => {
+        const piece = join(work, `piece-${i}-${name}.mp3`);
+        const r = await run([tools.ffmpeg, "-v", "error", "-y", ...cut, ...(filter ? ["-af", filter] : []), "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k", piece], { signal });
+        if (r.code) throw new Error(r.err);
+        const heard = await creeping(2, i, parts, message, async (onWait) => transcribe(await Bun.file(piece).bytes(), { key: o.key, signal, onWait }));
+        await rm(piece, { force: true });
+        return heard as Heard;
+      };
+      const raw = join(work, `piece-${i}.pcm`);
+      const d = await run([tools.ffmpeg, "-v", "error", "-y", ...cut, "-f", "s16le", "-ac", "1", "-ar", "16000", raw], { signal });
+      const bytes = d.code ? new Uint8Array(0) : await Bun.file(raw).bytes();
+      await rm(raw, { force: true });
+      const sound: Sound = measure(new Int16Array(bytes.slice().buffer, 0, bytes.length >> 1));
+      let best = await listen("as-is", null, "Listening to the speech");
+      let mark = score(sound, best), filter: string | null = null;
+      // Clean the sound only when it was hard to hear, and keep the cleaned result only if it really is better.
+      for (const strong of [false, true]) {
+        if (!unclear(sound, mark)) break;
+        const f = cleaner(strong);
+        const again = await listen(strong ? "strong" : "clean", f, strong ? "Still not clear. Cleaning the sound more" : "The sound is not clear. Removing the noise");
+        const next = score(sound, again);
+        console.log(`Sound ${i}: clear ${sound.clear.toFixed(0)} dB, score ${mark.toFixed(2)} -> ${next.toFixed(2)} (${strong ? "strong" : "gentle"})`);
+        if (next > mark + BETTER) {
+          best = again;
+          mark = next;
+          filter = f;
+        }
+      }
+      got = { ...best, filter, hard: !!filter || unclear(sound, mark) };
       await save(saved, got);
-      await rm(piece, { force: true });
     }
     report(2, (i + 1) / parts, "Listening to the speech", parts > 1 ? `Part ${i + 1} of ${parts}` : undefined);
     for (const w of got.words) words.push({ ...w, start: w.start + cuts[i]!, end: w.end + cuts[i]! });
     spoken.push(...got.languages);
+    if (got.filter) cleaned++;
+    if (got.hard) hard = true;
   }
   if (!words.length) throw new PlainError("No speech was found in this video, so there is nothing to caption.");
   const sentences = toSentences(words);
 
   // 3. Translate
-  const max = maxLetters(meta.w, meta.h, lang);
+  const max = maxLetters(meta.w, meta.h, lang, look);
   let cues;
   if (spoken.length && spoken.every((l) => l === lang.code)) {
     report(3, 1, `The speech is already in ${lang.name}`);
@@ -217,7 +250,7 @@ export async function makeCaptions(o: {
   }
 
   // 4. New video
-  const ass = toAss(cues, meta.w, meta.h, lang);
+  const ass = toAss(cues, meta.w, meta.h, lang, look);
   await ensureFolder(o.outDir);
   const stem = `${basename(file, extname(file))} - ${lang.name} captions`;
   const taken = new Set((await readdir(o.outDir)).map((n) => n.toLowerCase()));
@@ -281,9 +314,11 @@ export async function makeCaptions(o: {
     // Join the pieces without redoing them, and put the original sound back.
     await Bun.write(join(dir, "list.txt"), Array.from({ length: count }, (_, i) => `file v${i}.mkv\n${i < count - 1 ? `duration ${PIECE}\n` : ""}`).join(""));
     return run([tools.ffmpeg, "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-i", file, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-      ...(meta.aac ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "160k"]), "-movflags", "+faststart", part], { cwd: dir, signal });
+      ...(soundFilter ? ["-af", soundFilter, "-c:a", "aac", "-b:a", "160k"] : meta.aac ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "160k"]), "-movflags", "+faststart", part], { cwd: dir, signal });
   };
   let remaining: number | undefined;
+  // For people to listen to, the gentle setting, and the whole range of the voice.
+  const soundFilter = o.cleanSound ? "highpass=f=70,afftdn=nr=12:nf=-40:tn=1,dynaudnorm=f=300:g=15:p=0.9:m=8,alimiter=limit=0.95" : null;
   const stepStart = top;
   const quick = await hasQuickSync(tools);
   let r = await burn(quick);
@@ -304,5 +339,5 @@ export async function makeCaptions(o: {
   });
   await Bun.write(srt, toSrt(cues));
   for (const n of await readdir(work)) if (n.startsWith("burn-")) await rm(join(work, n), { recursive: true, force: true }).catch(() => {});
-  return { video, srt, captions: cues.length };
+  return { video, srt, captions: cues.length, cleaned, hard };
 }

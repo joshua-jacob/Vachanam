@@ -3,7 +3,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cuesFromTranslation, toSentences, toSrt, width } from "../src/captions";
+import { cuesFromTranslation, LOOK, maxLetters, tidyLook, toAss, toSentences, toSrt, width } from "../src/captions";
 import { LANGUAGES } from "../src/languages";
 import { rightScript } from "../src/gemini";
 import { cutPoints, ensureFolder, makeCaptions, type Progress } from "../src/pipeline";
@@ -203,4 +203,14 @@ test("a folder that exists is used, even when Windows refuses to make it (OneDri
   await mkdir(there, { recursive: true });
   await ensureFolder(there, refuse);
   await expect(ensureFolder(join(dir, "nowhere"), refuse)).rejects.toThrow("cannot be used");
+});
+
+test("a caption look is always readable, and lands where it was put", () => {
+  const ml = LANGUAGES.find((l) => l.code === "ml")!;
+  expect(tidyLook({ x: 9, y: -3, size: 99, color: "red;}", back: "x" as any })).toEqual({ x: 0.7, y: 0.14, size: 2, color: "#ffffff", back: "outline" });
+  expect(tidyLook(null)).toEqual(LOOK);
+  const ass = toAss([{ text: "x", start: 0, end: 1 }], 1000, 500, ml, { x: 0.4, y: 0.5, size: 2, color: "#ffe14d", back: "box" });
+  expect(ass).toContain("&H004DE1FF"); // blue, green, red
+  expect(ass).toMatch(/,3,12\.4,0,2,30,230,250,-1/); // a box; centred on 400 of 1000; 250 up from the bottom
+  expect(maxLetters(1000, 500, ml, { ...LOOK, size: 2 })).toBe(24);
 });
