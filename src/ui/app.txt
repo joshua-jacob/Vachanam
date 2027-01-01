@@ -160,7 +160,7 @@ on($("changeOut"), () => post("folder"));
 on($("otherBtn"), () => choose(null));
 on($("pasteBtn"), async () => {
   let text = $("link").value;
-  if (!text.trim()) try { text = await navigator.clipboard.readText(); } catch { throw new Error("Click in the YouTube link box, then hold Ctrl and press V."); }
+  if (!text.trim()) try { text = S.platform === "android" ? (await post("clip")).text : await navigator.clipboard.readText(); } catch { throw new Error("Click in the YouTube link box, then hold Ctrl and press V."); }
   await useLink(text);
 });
 $("link").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pasteBtn").click(); });
@@ -172,7 +172,7 @@ addEventListener("paste", (e) => {
 });
 on($("wifiBtn"), () => post("wifi"));
 for (const b of document.querySelectorAll("[data-new]")) on(b, async () => { await post("clear"); choose(null); $("search").value = ""; langButtons(); scrollTo(0, 0); });
-on($("findBtn"), async () => { const f = await post("pick"); if (f.path) choose(f); });
+on($("findBtn"), async () => { if (S.platform === "android") copying = "Bringing in your video…"; draw(); try { const f = await post("pick"); if (f.path) choose(f); } finally { copying = ""; } });
 on($("goBtn"), async () => { await post("start", { path: chosen.path, link: chosen.link, name: chosen.name, lang }); scrollTo(0, 0); });
 on($("againBtn"), () => post("start", { path: S.job.link ? "" : S.job.file, link: S.job.link, name: S.job.name, lang: S.job.lang }));
 on($("watchBtn"), () => post("watch")); on($("revealBtn"), () => post("reveal"));
@@ -194,4 +194,7 @@ addEventListener("drop", async (e) => {
   } catch { note = "That video could not be brought in. Please try the Find button instead."; }
   copying = ""; await tick();
 });
+/** Android: a link sent here from YouTube, and the Back button. */
+window.fromOutside = async (text) => { while (!S) await new Promise((ok) => setTimeout(ok, 200)); openTab("captions"); if (S.job && S.job.state === "working") return; if (S.job) await post("clear"); $("link").value = text; $("pasteBtn").click(); };
+window.goBack = () => { if ($("settings").open) { $("settings").close(); return true; } if (tab !== "captions") { openTab("captions"); draw(); return true; } return false; };
 tick(); setInterval(tick, 1000);

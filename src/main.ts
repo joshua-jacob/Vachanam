@@ -6,8 +6,9 @@ import { checkKey, PlainError, WaitError } from "./gemini";
 import { LANGUAGES } from "./languages";
 import { tidyLook, type Look } from "./captions";
 import { BIBLE_LANGUAGES, makeBible } from "./bible";
+import { heard, native } from "./android/native";
 import { ensureFolder, howLong, makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
-import { deviceName, makeReport, onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
+import { ANDROID, deviceName, installApp, keepVideo, makeReport, onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
 import { makeGiver } from "./give";
 import { ANDROID_APP, PUBLIC_KEY, SOURCE } from "./source";
 import { findUpdate, installUpdate } from "./update";
@@ -28,21 +29,26 @@ import { web } from "./web";
 const PORT = Number(process.env.CAPTIONS_PORT ?? 47811);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 /** Installed: beside the exe. Development: the project, with Homebrew's ffmpeg. */
-const ROOT = WIN ? dirname(process.execPath) : join(import.meta.dir, "..");
+const ROOT = ANDROID ? process.env.VACHANAM_ROOT! : WIN ? dirname(process.execPath) : join(import.meta.dir, "..");
 const DATA = process.env.CAPTIONS_DATA ?? (WIN ? join(process.env.LOCALAPPDATA ?? homedir(), "VideoCaptionsData") : join(ROOT, ".dev-data"));
 const WORK = join(DATA, "work");
-const TOOLS: Tools = WIN
-  ? { ffmpeg: join(ROOT, "ffmpeg", "ffmpeg.exe"), ffprobe: join(ROOT, "ffmpeg", "ffprobe.exe"), fonts: join(ROOT, "fonts") }
-  : { ffmpeg: "ffmpeg", ffprobe: "ffprobe", fonts: join(ROOT, "assets", "fonts") };
+const LIB = process.env.VACHANAM_LIB ?? "";
+const TOOLS: Tools = ANDROID
+  ? { ffmpeg: join(LIB, "libffmpeg.so"), ffprobe: join(LIB, "libffprobe.so"), fonts: join(ROOT, "fonts") }
+  : WIN
+    ? { ffmpeg: join(ROOT, "ffmpeg", "ffmpeg.exe"), ffprobe: join(ROOT, "ffmpeg", "ffprobe.exe"), fonts: join(ROOT, "fonts") }
+    : { ffmpeg: "ffmpeg", ffprobe: "ffprobe", fonts: join(ROOT, "assets", "fonts") };
 const VIDEO = new Set([".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".3gp", ".wmv", ".mpg", ".mpeg", ".ts", ".flv"]);
 
-const DEV = join(ROOT, "assets");
-const YT = WIN
-  ? { tool: join(ROOT, "tools", "yt-dlp.exe"), js: process.execPath, js2: join(ROOT, "tools", "qjs.exe"), ffmpeg: join(ROOT, "ffmpeg") }
-  : { tool: process.env.CAPTIONS_YTDLP ?? "yt-dlp", js: process.execPath, ffmpeg: "/opt/homebrew/bin" };
+const DEV = ANDROID ? ROOT : join(ROOT, "assets");
+const YT = ANDROID
+  ? { tool: join(ROOT, "yt-dlp"), run: join(LIB, "libpython.so"), js: "", js2: join(LIB, "libqjs.so"), ffmpeg: join(LIB, "libffmpeg.so") }
+  : WIN
+    ? { tool: join(ROOT, "tools", "yt-dlp.exe"), js: process.execPath, js2: join(ROOT, "tools", "qjs.exe"), ffmpeg: join(ROOT, "ffmpeg") }
+    : { tool: process.env.CAPTIONS_YTDLP ?? "yt-dlp", js: process.execPath, ffmpeg: "/opt/homebrew/bin" };
 
 mkdirSync(WORK, { recursive: true });
-if (WIN) {
+if (WIN || ANDROID) {
   // There is no console window, so what goes wrong is written where Joshua can read it.
   const log = Bun.file(join(DATA, "log.txt")).writer();
   const write = (...a: unknown[]) => {
@@ -57,7 +63,7 @@ process.on("unhandledRejection", (e) => console.error("Unhandled", e));
 process.on("uncaughtException", (e) => console.error("Uncaught", e));
 
 // A second click on the desktop icon just brings the window back.
-if (!process.argv.includes("--updated")) {
+if (!ANDROID && !process.argv.includes("--updated")) {
   const running = await fetch(`${ORIGIN}/api/state`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false);
   if (running) {
     openWindow(ORIGIN);
@@ -79,9 +85,12 @@ const saveSettings = async () => {
   await rename(settingsFile + ".tmp", settingsFile);
 };
 
+// Stopped from the notification, or by Android itself.
+heard.capture = (on) => void (on || (sharing.busy && sharing.setMode(null)));
+
 const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"), cache: join(DATA, "nkjv"), key: () => config.bibleKey });
 const giveApk = makeGiver(join(DATA, "android"), process.env.CAPTIONS_SOURCE ?? SOURCE);
-const sharing = makeSharing({ file: join(DATA, "sharing.json"), name: deviceName(), kind: "laptop", fixed: process.env.CAPTIONS_SHARE?.split(","), port: Number(process.env.CAPTIONS_SHARE_PORT) || undefined });
+const sharing = makeSharing({ file: join(DATA, "sharing.json"), name: deviceName(), kind: ANDROID ? "android" : "laptop", onMode: (m) => ANDROID && void native("capture", { on: m === "share" }).then((ok) => ok || sharing.setMode(null)), needKey: () => ANDROID && void native("key"), fixed: process.env.CAPTIONS_SHARE?.split(","), port: Number(process.env.CAPTIONS_SHARE_PORT) || undefined });
 
 type Job = { file: string; link?: string; title: string; lang: string; look?: Look; cleanSound?: boolean; state: "working" | "done" | "failed"; progress: Omit<Progress, "step"> & { step: number }; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
 let job: Job | null = null;
@@ -133,7 +142,10 @@ async function start(from: { file?: string; link?: string; title?: string; look?
   await remember();
   await reopenAfterRestart(true).catch(() => {});
   const sleepAgain = await stayAwake();
-  const watchPower = setInterval(async () => (battery = await onBattery()), 5000);
+  const watchPower = setInterval(async () => {
+    battery = await onBattery();
+    if (ANDROID) void native("progress", { title: me.title, percent: Math.floor(me.progress.percent) });
+  }, 5000);
   battery = await onBattery();
   try {
     if (!config.geminiKey) throw new PlainError("The AI key is missing. Open Settings to add it, or ask Joshua.");
@@ -146,6 +158,7 @@ async function start(from: { file?: string; link?: string; title?: string; look?
             report: (p, detail, left) => { me.progress = { step: 1, percent: (p * share) / 100, message: "Downloading from YouTube", detail, left: left && `download: ${left}` }; me.waiting = undefined; } }, howLong);
         me.result = await makeCaptions({ file: me.file, lang, outDir: settings.output, workRoot: WORK, key: config.geminiKey, tools: TOOLS, signal: me.stop.signal, look: me.look, cleanSound: me.cleanSound,
           report: (p) => { me.progress = { ...p, step: p.step + (link ? 1 : 0), percent: share + (p.percent * (100 - share)) / 100 }; me.waiting = undefined; } });
+        me.result.video = await keepVideo(me.result.video);
         break;
       } catch (e) {
         if (!(e instanceof WaitError)) throw e;
@@ -172,6 +185,7 @@ async function start(from: { file?: string; link?: string; title?: string; look?
     clearInterval(watchPower);
     await remember().catch((e) => console.error(e));
     await reopenAfterRestart(false).catch(() => {});
+    if (ANDROID && job === me) void native("finished", { title: me.title, ok: me.state === "done" });
     // He may have closed the window long ago: bring it back to say how it went.
     if (job === me && Date.now() - seen > 90_000 && !process.env.CAPTIONS_NO_WINDOW) openWindow(ORIGIN);
   }
@@ -197,11 +211,12 @@ async function thumb(path: string) {
 }
 
 const checkUpdate = async () => {
-  update = await findUpdate([process.env.CAPTIONS_SOURCE ?? SOURCE, ...(config.updateSources ?? [])], PUBLIC_KEY, VERSION);
+  update = await findUpdate([process.env.CAPTIONS_SOURCE ?? SOURCE, ...(config.updateSources ?? [])], PUBLIC_KEY, VERSION, ANDROID ? "latest-android.json" : "latest.json");
 };
 
 const state = () => ({
   version: VERSION,
+  platform: ANDROID ? "android" : "laptop",
   online,
   netError: online ? "" : netError,
   settings,
@@ -330,6 +345,8 @@ async function api(req: Request, url: URL): Promise<Response> {
         await remember();
       }
       return Response.json({});
+    case "clip":
+      return Response.json({ text: ANDROID ? await native("clip") : "" });
     case "wifi":
       openWifi();
       return Response.json({});
@@ -349,8 +366,13 @@ async function api(req: Request, url: URL): Promise<Response> {
       if (!update || (updating && !updating.error)) return Response.json({});
       const now = (updating = { percent: 0 } as { percent: number; error?: string });
       const { source, manifest } = update;
-      void installUpdate(source, manifest, ROOT, (n) => (now.percent = n)).then(
-        () => {
+      void installUpdate(source, manifest, ANDROID ? join(DATA, "new") : ROOT, (n) => (now.percent = n)).then(
+        async () => {
+          if (ANDROID) {
+            await installApp(join(DATA, "new", manifest.files[0]!.path));
+            updating = null;
+            return;
+          }
           if (!WIN) return;
           server.stop(true);
           Bun.spawn([join(ROOT, "VideoCaptions.exe"), "--updated"], { stdio: ["ignore", "ignore", "ignore"] }).unref();
@@ -380,6 +402,9 @@ const ASSETS: Record<string, [string, string]> = {
   "/logo.svg": ["image/svg+xml", logo as unknown as string],
 };
 
+/** On Android every app can reach this address, so the window carries a secret that only it was given. */
+const DOOR = process.env.VACHANAM_DOOR;
+
 const listen = () =>
   Bun.serve({
     hostname: "127.0.0.1",
@@ -392,6 +417,10 @@ const listen = () =>
       const origin = req.headers.get("origin");
       if (req.headers.get("host") !== `127.0.0.1:${PORT}` || (origin && origin !== ORIGIN) || (req.method !== "GET" && origin !== ORIGIN))
         return new Response(null, { status: 403 });
+      if (DOOR) {
+        if (url.searchParams.get("k") === DOOR && url.pathname === "/") return new Response(null, { status: 302, headers: { Location: "/", "Set-Cookie": `k=${DOOR}; HttpOnly; SameSite=Strict; Path=/` } });
+        if (!(req.headers.get("cookie") ?? "").split(/; */).includes(`k=${DOOR}`)) return new Response(null, { status: 403 });
+      }
       seen = Date.now();
       if (url.pathname === "/") void checkUpdate();
       const asset = ASSETS[url.pathname];
@@ -435,7 +464,7 @@ setInterval(checkUpdate, 30 * 60_000);
 
 // Close by ourselves once the window is gone and no video is being made.
 setInterval(() => {
-  if (job?.state !== "working" && !sharing.busy && !(updating && !updating.error) && Date.now() - seen > 30 * 60_000) process.exit(0);
+  if (!ANDROID && job?.state !== "working" && !sharing.busy && !(updating && !updating.error) && Date.now() - seen > 30 * 60_000) process.exit(0);
 }, 30_000);
 
 // Tidy: old working files after two weeks, and what the last update replaced.

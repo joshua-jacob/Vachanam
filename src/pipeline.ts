@@ -4,6 +4,7 @@ import { BETTER, cleaner, measure, score, unclear, type Heard, type Sound } from
 import { cuesFromSpeech, cuesFromTranslation, maxLetters, toAss, toSentences, toSrt, LOOK, type Look, type Word } from "./captions";
 import { PlainError, transcribe, translate } from "./gemini";
 import type { Language } from "./languages";
+import { ANDROID } from "./platform";
 
 export type Tools = { ffmpeg: string; ffprobe: string; fonts: string };
 export type Progress = { step: 1 | 2 | 3 | 4; percent: number; message: string; detail?: string; left?: string };
@@ -292,7 +293,7 @@ export async function makeCaptions(o: {
       const temp = join(dir, `v${i}-${process.pid}.part.mkv`);
       const encoder = quick
         ? ["-pix_fmt", "nv12", "-c:v", "h264_qsv", "-preset", "faster", "-global_quality", "22"]
-        : ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20"];
+        : ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", ANDROID ? "superfast" : "veryfast", "-crf", "20", ...(ANDROID ? ["-x264-params", "asm=NEON"] : [])];
       const last = i === count - 1;
       const r = await run(
         [tools.ffmpeg, "-hide_banner", "-y", "-ss", String(from), "-i", file, ...(last ? [] : ["-t", String(len)]), "-map", "0:v:0", "-an", "-sn", "-dn",

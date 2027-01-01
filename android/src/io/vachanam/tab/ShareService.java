@@ -25,32 +25,34 @@ public final class ShareService extends Service {
     private HandlerThread worker;
     private Handler work;
     private WifiManager.WifiLock wifi;
-    private Hub hub;
+    /** Ask for a whole picture next. */
+    static volatile Runnable wholePicture;
+    private Sender sender;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent i, int flags, int startId) {
-        if (i == null || STOP.equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        if (i == null || STOP.equals(i.getAction())) { Engine.get(this).tell("capture", false); stopSelf(); return START_NOT_STICKY; }
         if (projection != null) return START_NOT_STICKY;
-        hub = Hub.get(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("share", "Showing on the laptop", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel("share", "Sharing the screen", NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, ShareService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, "share").setSmallIcon(android.R.drawable.ic_menu_slideshow).setContentTitle("Your screen is showing on the laptop")
+        Notification n = new Notification.Builder(this, "share").setSmallIcon(android.R.drawable.ic_menu_slideshow).setContentTitle("Your screen is being shared")
                 .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null, "Stop", stop).build()).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION); else startForeground(1, n);
         try {
             projection = getSystemService(MediaProjectionManager.class).getMediaProjection(i.getIntExtra("result", 0), (Intent) i.getParcelableExtra("data"));
-            projection.registerCallback(new MediaProjection.Callback() { @Override public void onStop() { stopSelf(); } }, main);
+            projection.registerCallback(new MediaProjection.Callback() { @Override public void onStop() { Engine.get(ShareService.this).tell("capture", false); stopSelf(); } }, main);
             worker = new HandlerThread("encoder"); worker.start(); work = new Handler(worker.getLooper());
             wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "vachanam");
             wifi.acquire();
-            hub.needKeyFrame = () -> work.post(() -> { try { if (encoder != null) { Bundle b = new Bundle(); b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0); encoder.setParameters(b); } } catch (IllegalStateException ignored) { } });
+            sender = new Sender(Engine.get(this).door); sender.start();
+            wholePicture = () -> work.post(() -> { try { if (encoder != null) { Bundle b = new Bundle(); b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0); encoder.setParameters(b); } } catch (IllegalStateException ignored) { } });
             work.post(this::begin);
-            hub.setSharing(true);
         } catch (Exception e) {
             android.util.Log.e("Vachanam", "start", e);
+            Engine.get(this).tell("capture", false);
             stopSelf();
         }
         return START_NOT_STICKY;
@@ -97,7 +99,7 @@ public final class ShareService extends Service {
                             System.arraycopy(d, 0, both, head[0].length, d.length);
                             d = both;
                         }
-                        hub.send(d, key ? Hub.KEY : 0);
+                        sender.add(d, key);
                     } catch (IllegalStateException ignored) { }
                 }
                 @Override public void onError(MediaCodec c, MediaCodec.CodecException x) { android.util.Log.e("Vachanam", "encoder", x); if (c == encoder) main.post(ShareService.this::stopSelf); }
@@ -122,7 +124,8 @@ public final class ShareService extends Service {
     }
 
     @Override public void onDestroy() {
-        if (hub != null) { hub.setSharing(false); hub.needKeyFrame = null; }
+        wholePicture = null;
+        if (sender != null) sender.over = true;
         if (work != null) work.post(() -> {
             if (display != null) display.release();
             if (encoder != null) { try { encoder.stop(); } catch (IllegalStateException ignored) { } encoder.release(); encoder = null; }

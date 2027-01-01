@@ -33,7 +33,7 @@ export function explain(err: string) {
   return null;
 }
 
-type O = { tool: string; ffmpeg: string; js: string; js2?: string; dir: string; toolDir: string; signal: AbortSignal; report: (percent: number, detail?: string, left?: string) => void };
+type O = { tool: string; /** What runs it, when it is not a program by itself. */ run?: string; ffmpeg: string; js: string; js2?: string; dir: string; toolDir: string; signal: AbortSignal; report: (percent: number, detail?: string, left?: string) => void };
 
 /** Download once; a half-finished download is continued. */
 export async function download(id: string, o: O, howLong: (s: number) => string): Promise<string> {
@@ -48,7 +48,7 @@ export async function download(id: string, o: O, howLong: (s: number) => string)
   const tool = join(o.toolDir, o.tool.split(/[\\/]/).at(-1)!);
   if (!(await Bun.file(tool).exists())) await copyFile(o.tool, tool);
   const refresh = async () => {
-    const p = Bun.spawn([tool, "-U"], { stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+    const p = Bun.spawn([...(o.run ? [o.run] : []), tool, "-U"], { stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
     const t = setTimeout(() => p.kill(), 90_000);
     await p.exited;
     clearTimeout(t);
@@ -62,7 +62,7 @@ export async function download(id: string, o: O, howLong: (s: number) => string)
 
   const attempt = async (second: boolean) => {
     const p = Bun.spawn(
-      [tool, "--ignore-config", ...(second ? [] : ["--force-ipv4"]), "--no-playlist", "--newline", "--no-warnings", "--windows-filenames", "--trim-filenames", "100", "--no-js-runtimes", "--js-runtimes", second && o.js2 ? `quickjs:${o.js2}` : `bun:${o.js}`,
+      [...(o.run ? [o.run] : []), tool, "--ignore-config", ...(second ? [] : ["--force-ipv4"]), "--no-playlist", "--newline", "--no-warnings", "--windows-filenames", "--trim-filenames", "100", "--no-js-runtimes", "--js-runtimes", (second || !o.js) && o.js2 ? `quickjs:${o.js2}` : `bun:${o.js}`,
         "--ffmpeg-location", o.ffmpeg, "-f", "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b", "--merge-output-format", "mp4", "--remux-video", "mp4",
         "--match-filters", "!is_live", "--retries", "20", "--fragment-retries", "20", "--socket-timeout", "20",
         "--progress-template", "download:P|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(progress.eta)s|%(info.vcodec)s",
