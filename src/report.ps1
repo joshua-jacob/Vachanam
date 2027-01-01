@@ -33,8 +33,8 @@ if ($base -match '^http://(192\.168|10|172)\.') {
   try { Invoke-RestMethod "$base/report" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($text)) -ContentType 'text/plain; charset=utf-8' -TimeoutSec 10 | Out-Null; $sent = $true; Write-Host '  Sent to Joshua. You can close this window.' -ForegroundColor Green } catch { }
 }
 if (-not $sent) {
-  $file = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Vachanam report.txt'
+  $file = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Vajanam report.txt'
   [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding $true))
-  Write-Host '  Saved on the desktop as "Vachanam report". Please send that file to Joshua.' -ForegroundColor Green
+  Write-Host '  Saved on the desktop as "Vajanam report". Please send that file to Joshua.' -ForegroundColor Green
   Write-Output $file
 }

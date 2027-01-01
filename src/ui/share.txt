@@ -91,12 +91,12 @@ const Share = (() => {
     if (film) {
       if (android()) two.append(card("Film with this device", "Stand it up with its camera facing you. You press Record on the other device.", "Use as the camera", () => post("mode", { mode: "share", camera: true })));
       two.append(card("Be the remote", `See what the phone's camera sees here on ${here()}, and press Record.`, "Control the camera", () => post("mode", { mode: "mirror" })));
-      return [el("h1", "", "Camera"), said && el("p", "bad", said), two, el("p", "soft", "You need two devices with Vachanam on the same Wi-Fi or hotspot: one films, the other is the remote. The video is saved in the gallery of the one that films.")];
+      return [el("h1", "", "Camera"), said && el("p", "bad", said), two, el("p", "soft", "You need two devices with Vajanam on the same Wi-Fi or hotspot: one films, the other is the remote. The video is saved in the gallery of the one that films.")];
     }
     two.append(
       card("Share", `Show the screen of ${here()} on another tablet, phone or laptop.`, "Share my screen", () => (android() ? post("mode", { mode: "share" }) : record())),
       card("Mirror", `See the screen of another tablet, phone or laptop here on ${here()}.`, "Mirror another screen", () => post("mode", { mode: "mirror" })));
-    return [el("h1", "", "Sharing"), said && el("p", "bad", said), two, el("p", "soft", "Both devices need the Vachanam app, and the same Wi-Fi. No Wi-Fi? Turn on the hotspot of one device and connect the other to it.")];
+    return [el("h1", "", "Sharing"), said && el("p", "bad", said), two, el("p", "soft", "Both devices need the Vajanam app, and the same Wi-Fi. No Wi-Fi? Turn on the hotspot of one device and connect the other to it.")];
   };
   const stopBtn = (text) => button("", text, async () => { if (capture) capture(); watching?.abort(); await post("mode", { mode: null }); });
   const finding = () => {
@@ -123,7 +123,7 @@ const Share = (() => {
       }
       panel.append(list);
     } else { const r = el("p", "loading"); r.append(el("span", "spin"), el("b", "", "Looking for the other device…")); panel.append(r); }
-    const steps = el("ol", "steps"); for (const t of ["Open Vachanam on the other device.", `Press ${film ? "Camera" : "Sharing"}, then ${other}.`, "It will appear here by itself. Keep both on the same Wi-Fi or hotspot."]) { const li = el("li"); li.append(el("span", "", t)); steps.append(li); }
+    const steps = el("ol", "steps"); for (const t of ["Open Vajanam on the other device.", `Press ${film ? "Camera" : "Sharing"}, then ${other}.`, "It will appear here by itself. Keep both on the same Wi-Fi or hotspot."]) { const li = el("li"); li.append(el("span", "", t)); steps.append(li); }
     const ask = el("div", "ask"); ask.append(el("span", "", "If the other device asks for a number, type this there:"), el("b", "", T.code));
     panel.append(steps, ask, stopBtn("Stop")); return [panel];
   };
@@ -190,7 +190,7 @@ const Phone = (() => {
     const key = JSON.stringify([from, g]); if (key === shown) return; shown = key;
     const wrap = el("div", "panel two"), left = el("div"), qr = el("div", "qr"), steps = el("ol", "steps");
     for (const t of ["On the tablet or phone, open the Camera and point it at the code.", "Press the link that appears. The app downloads.", "Open the download and press Install. If it warns about unknown apps, press Settings and allow it for this one time."]) { const li = el("li"); li.append(el("span", "", t)); steps.append(li); }
-    left.append(el("h1", "", "Put Vachanam on a tablet or phone"), el("p", "", "It does everything this app does: captions, the Bible, and sharing. It is for Android."), steps, el("p", "soft", "The captions need the free AI key there too. Open Settings in the app on the tablet and add it."));
+    left.append(el("h1", "", "Put Vajanam on a tablet or phone"), el("p", "", "It does everything this app does: captions, the Bible, and sharing. It is for Android."), steps, el("p", "soft", "The captions need the free AI key there too. Open Settings in the app on the tablet and add it."));
     const other = el("button", "", from === "web" ? "No internet there? Send it from this laptop" : "Use the internet instead"); other.onclick = () => { from = from === "web" ? "here" : "web"; shown = ""; qr.replaceChildren(el("span", "spin")); look(); };
     if (g.percent !== undefined) { const t = el("div", "track"), f = el("div", "fill"); f.style.width = g.percent + "%"; t.append(f); qr.append(el("b", "", "Getting the app onto this laptop first…"), t); }
     else if (g.error) qr.append(el("p", "bad", g.error));

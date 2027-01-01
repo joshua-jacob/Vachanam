@@ -98,8 +98,8 @@ function draw() {
     if (j.waiting) $("msg").textContent = "Waiting";
     $("plug").hidden = !j.battery;
     $("steps").replaceChildren(...STEPS.slice(5 - j.steps).map((s, i) => { const d = i + 1 < p.step; const li = el("li", d ? "done" : i + 1 === p.step ? "now" : ""); li.append(el("i", "", d ? "✓" : String(i + 1)), el("span", "", s)); return li; }));
-    document.title = n + "% – Vachanam";
-  } else document.title = show === "done" ? "Ready – Vachanam" : "Vachanam";
+    document.title = n + "% – Vajanam";
+  } else document.title = show === "done" ? "Ready – Vajanam" : "Vajanam";
   if (show === "done") { $("dName").textContent = S.platform === "android" ? "It is in your gallery: " + j.result.video.split("/").pop() : j.result.video; $("hard").hidden = !j.result.hard; }
   if (show === "failed") $("fMsg").textContent = note || j.error;
 }
@@ -170,7 +170,7 @@ function drawDevices(list) {
 on($("setBtn"), async () => { $("reportSaid").textContent = ""; $("settings").showModal(); drawKeys(); drawDevices(await (await fetch("/api/devices")).json()); });
 $("reportBtn").addEventListener("click", async () => {
   $("reportBtn").disabled = true; $("reportSaid").textContent = "Making the report. This takes about half a minute…";
-  try { await post("report"); $("reportSaid").textContent = S.platform === "android" ? "Choose WhatsApp, then Joshua." : "Done. Send the file “Vachanam report” on the desktop to Joshua."; } catch { $("reportSaid").textContent = "The report did not work. Please call Joshua."; }
+  try { await post("report"); $("reportSaid").textContent = S.platform === "android" ? "Choose WhatsApp, then Joshua." : "Done. Send the file “Vajanam report” on the desktop to Joshua."; } catch { $("reportSaid").textContent = "The report did not work. Please call Joshua."; }
   $("reportBtn").disabled = false;
 });
 $("setClose").addEventListener("click", () => $("settings").close());

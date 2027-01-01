@@ -4,7 +4,7 @@ $base = '__BASE__'
 $root = Join-Path $env:LOCALAPPDATA 'VideoCaptions'
 $data = Join-Path $env:LOCALAPPDATA 'VideoCaptionsData'
 Write-Host ''
-Write-Host '  Installing Vachanam' -ForegroundColor Cyan
+Write-Host '  Installing Vajanam' -ForegroundColor Cyan
 try {
   if (-not [Environment]::Is64BitOperatingSystem) { throw 'This computer has 32-bit Windows, which this app cannot run on.' }
   $policy = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction SilentlyContinue
@@ -52,12 +52,12 @@ try {
   $exe = Join-Path $root 'VideoCaptions.exe'
   $shell = New-Object -ComObject WScript.Shell
   foreach ($place in 'Desktop', 'Programs') {
-    $s = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($place)) 'Vachanam.lnk'))
+    $s = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($place)) 'Vajanam.lnk'))
     $s.TargetPath = $exe; $s.WorkingDirectory = $root; $s.IconLocation = (Join-Path $root 'vachanam.ico'); $s.Save()
-    Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath($place)) 'Video Captions.lnk') -ErrorAction SilentlyContinue
+    foreach ($before in 'Video Captions.lnk', 'Vachanam.lnk') { Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath($place)) $before) -ErrorAction SilentlyContinue }
   }
   Start-Process $exe
-  Write-Host '  Done. Vachanam is on the desktop.' -ForegroundColor Green
+  Write-Host '  Done. Vajanam is on the desktop.' -ForegroundColor Green
 } catch {
   Write-Host "  Could not install: $($_.Exception.Message)" -ForegroundColor Red
 }

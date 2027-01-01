@@ -58,10 +58,10 @@ export function openFolder(path: string) {
   if (WIN) void ps(`Start-Process explorer.exe -ArgumentList ('"'+$env:OPEN_PATH+'"')`, { OPEN_PATH: path });
   else Bun.spawn(["open", path]);
 }
-/** The app used to be called Video Captions: give the desktop and Start menu icons the new name once. */
+/** The app has had two names before this one: bring its desktop and Start menu icons up to date, once. */
 export async function renameShortcuts(root: string) {
   if (!WIN) return;
-  await ps(`$sh=New-Object -ComObject WScript.Shell;foreach($p in 'Desktop','Programs'){$d=[Environment]::GetFolderPath($p);$old=Join-Path $d 'Video Captions.lnk';if(Test-Path -LiteralPath $old){$s=$sh.CreateShortcut((Join-Path $d 'Vachanam.lnk'));$s.TargetPath=Join-Path $env:APP_ROOT 'VideoCaptions.exe';$s.WorkingDirectory=$env:APP_ROOT;$s.IconLocation=(Join-Path $env:APP_ROOT 'vachanam.ico');$s.Save();Remove-Item -LiteralPath $old}}`, { APP_ROOT: root });
+  await ps(`$sh=New-Object -ComObject WScript.Shell;foreach($p in 'Desktop','Programs'){$d=[Environment]::GetFolderPath($p);foreach($n in 'Video Captions.lnk','Vachanam.lnk'){$old=Join-Path $d $n;if(Test-Path -LiteralPath $old){$s=$sh.CreateShortcut((Join-Path $d 'Vajanam.lnk'));$s.TargetPath=Join-Path $env:APP_ROOT 'VideoCaptions.exe';$s.WorkingDirectory=$env:APP_ROOT;$s.IconLocation=(Join-Path $env:APP_ROOT 'vachanam.ico');$s.Save();Remove-Item -LiteralPath $old}}}`, { APP_ROOT: root });
 }
 export function showInFolder(path: string) {
   if (ANDROID) return void native("send", { path });
@@ -128,7 +128,7 @@ export async function stayAwake(): Promise<() => void> {
   }
 }
 
-/** Writes "Vachanam report.txt" on the desktop, for him to send to Joshua. It never contains the AI key. */
+/** Writes "Vajanam report.txt" on the desktop, for him to send to Joshua. It never contains the AI key. */
 export async function makeReport(script: string) {
   if (ANDROID) return (await native("report")) as string;
   if (!WIN) return "";

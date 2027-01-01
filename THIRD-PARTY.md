@@ -1,4 +1,4 @@
-# What Vachanam is made with
+# What Vajanam is made with
 The Windows download includes these unmodified programs and texts, each under its own licence.
 
 | Part | Licence | Source |

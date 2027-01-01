@@ -57,8 +57,8 @@ final class Phone implements Engine.Hands {
         ContentResolver cr = app.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.Video.Media.DISPLAY_NAME, f.getName()); v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-        if (Build.VERSION.SDK_INT >= 29) { v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Vachanam"); v.put(MediaStore.Video.Media.IS_PENDING, 1); }
-        else { File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Vachanam"); d.mkdirs(); v.put(MediaStore.Video.Media.DATA, new File(d, f.getName()).getPath()); }
+        if (Build.VERSION.SDK_INT >= 29) { v.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Vajanam"); v.put(MediaStore.Video.Media.IS_PENDING, 1); }
+        else { File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Vajanam"); d.mkdirs(); v.put(MediaStore.Video.Media.DATA, new File(d, f.getName()).getPath()); }
         Uri u = cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
         if (u == null) throw new IOException("gallery");
         try (InputStream i = new FileInputStream(f); OutputStream o = cr.openOutputStream(u)) { byte[] b = new byte[1 << 16]; for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n); }
@@ -99,7 +99,7 @@ final class Phone implements Engine.Hands {
     private String report() throws IOException {
         File log = new File(app.getFilesDir(), "data/log.txt");
         String t = log.exists() ? Engine.read(log) : "(no log)";
-        t = "Vachanam on " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", " + Build.SUPPORTED_ABIS[0] + "\n" + t.substring(Math.max(0, t.length() - 60_000));
+        t = "Vajanam on " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", " + Build.SUPPORTED_ABIS[0] + "\n" + t.substring(Math.max(0, t.length() - 60_000));
         start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "Send the report to Joshua"));
         return "sent";
     }

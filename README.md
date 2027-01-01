@@ -1,12 +1,12 @@
-# Vachanam
+# Vajanam (വചനം)
 
 Made for Dad, who is in his 60s: big buttons, one decision at a time, and nothing that ends in a dead end.
 
 - **Captions**: a video from the device or a YouTube link becomes a copy with captions in one of 24 languages. He drags
   the caption where he wants it, and picks its size and colour. If speech is hard to hear, the sound is cleaned first.
 - **Bible**: English beside one of 14 Indian languages, for Zoom.
-- **Sharing**: any device shares its screen or mirrors another's, over Wi-Fi or a hotspot. A phone can also be the
-  camera, worked from the other device; the recording stays in the phone's gallery.
+- **Camera**: one phone films, another device shows the picture and has the Record button. The video stays in the phone's gallery.
+- **Sharing**: any device shares its screen or mirrors another's, over Wi-Fi or a hotspot.
 
 The Windows app and the Android app are **the same program**. Change `src/` once and both get it.
 
@@ -87,7 +87,8 @@ its toolbar. On Android it is a WebView, and Node runs the same server inside th
 - **Cleaning sound can make it worse**. Measure it, and keep the original unless the cleaned one scores better.
 - **One small model mixed Hindi letters into Malayalam**. `rightScript` refuses those lines.
 - **Android has no curl**, and its programs only run from the app's library folder, so they are named `lib….so`.
-- **The program is still called `VideoCaptions.exe`**, and the Android package `io.vachanam.tab`. Renaming either breaks updates.
+- **Old names that must stay.** People see "Vajanam". Underneath, the program is `VideoCaptions.exe`, the Android package is
+  `io.vachanam.tab`, and the repository, `Vachanam.apk` and the pairing messages say "vachanam". Changing any of them breaks updates or pairing.
 - **The Android app is 64-bit only.** Some cheaper tablets cannot run it.
 
 ## Not tried on real devices when 1.1.0 was released

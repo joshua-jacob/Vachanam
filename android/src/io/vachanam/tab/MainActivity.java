@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
         open = this;
         frame = new FrameLayout(this); frame.setBackgroundColor(0xff1f2a5c);
         wait = new TextView(this); wait.setTextColor(Color.WHITE); wait.setTextSize(24); wait.setGravity(Gravity.CENTER); wait.setPadding(60, 60, 60, 60);
-        wait.setText("Vachanam\n\nGetting ready…\nThe first time takes a minute.");
+        wait.setText("Vajanam\n\nGetting ready…\nThe first time takes a minute.");
         frame.addView(wait);
         setContentView(frame);
         // New Android draws apps under its own bars; stay out of them, except for a full screen picture.
@@ -54,7 +54,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) { ready = false; v.setVisibility(View.INVISIBLE); main.postDelayed(MainActivity.this::load, 700); } }
-            @Override public void onPageFinished(WebView v, String u) { if (!u.startsWith(Engine.AT) || v.getTitle() == null || !v.getTitle().contains("Vachanam")) return; ready = true; v.setVisibility(View.VISIBLE); wait.setVisibility(View.GONE); give(); }
+            @Override public void onPageFinished(WebView v, String u) { if (!u.startsWith(Engine.AT) || v.getTitle() == null || !v.getTitle().contains("Vajanam")) return; ready = true; v.setVisibility(View.VISIBLE); wait.setVisibility(View.GONE); give(); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onShowCustomView(View v, CustomViewCallback cb) { full = v; fullDone = cb; frame.addView(v, new FrameLayout.LayoutParams(-1, -1)); web.setVisibility(View.GONE); bars(false); }
@@ -106,7 +106,7 @@ public final class MainActivity extends Activity {
         Engine.Reply r = reply; reply = null; if (r == null) return;
         boolean ok = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         if (ok) startForegroundService(new Intent(this, CameraService.class));
-        else Toast.makeText(this, "Vachanam needs the camera and the microphone for this. Press it again and choose Allow.", Toast.LENGTH_LONG).show();
+        else Toast.makeText(this, "Vajanam needs the camera and the microphone for this. Press it again and choose Allow.", Toast.LENGTH_LONG).show();
         r.say(ok);
     }
     @Override public void onRequestPermissionsResult(int q, String[] p, int[] g) { if (q == 8) started(); }

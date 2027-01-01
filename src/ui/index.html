@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vachanam</title>
+<title>Vajanam</title>
 <link rel="icon" href="/logo.svg">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><button class="brand" id="homeBtn" aria-label="Vachanam, go to the home screen"><img src="/logo.svg" alt=""><b>Vachanam</b></button>
+<header><button class="brand" id="homeBtn" aria-label="Vajanam, go to the home screen"><img src="/logo.svg" alt=""><b>Vajanam</b></button>
 <button id="menuBtn" aria-expanded="false" aria-controls="nav"><span aria-hidden="true">☰</span> Menu</button>
 <nav id="nav" aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="camera">Camera</button><button data-tab="share">Sharing</button><button data-tab="phone">Android app</button><button id="setBtn">⚙ Settings</button></nav></header>
 <div class="news off" id="offline" role="alert" hidden><p><b>There is no internet.</b> <span id="offText"></span></p><button id="wifiBtn">Connect to Wi-Fi</button></div>
 <div class="news" id="news" hidden><p id="newsText"></p><button id="updateBtn">Update now</button></div>
 <main id="main">
-  <section id="gone" class="panel" hidden><h1>The app is closed</h1><p>Close this window, then open <b>Vachanam</b> from the desktop again. Your work is saved.</p></section>
+  <section id="gone" class="panel" hidden><h1>The app is closed</h1><p>Close this window, then open <b>Vajanam</b> from the desktop again. Your work is saved.</p></section>
 
   <section id="home" hidden>
     <h1>1. Choose your video</h1>
@@ -22,7 +22,7 @@
     <div class="panel loading" id="loading" role="status" hidden><span class="spin"></span><b id="loadText"></b></div>
     <div class="sources" id="sources">
       <div class="source"><h2 data-android="From this device">From this computer</h2><p class="soft" data-android="Any video in your gallery.">Or drag a video into this window.</p><div class="row"><button id="findBtn">Choose a video</button></div></div>
-      <div class="source"><h2>From YouTube</h2><p class="soft" data-android="In YouTube press Share, then choose Vachanam. Or Copy link, and press Paste here.">In YouTube press Share, then Copy link. Then press Paste here.</p><div class="row"><input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="YouTube link" aria-label="YouTube link"><button id="pasteBtn">Paste</button></div></div>
+      <div class="source"><h2>From YouTube</h2><p class="soft" data-android="In YouTube press Share, then choose Vajanam. Or Copy link, and press Paste here.">In YouTube press Share, then Copy link. Then press Paste here.</p><div class="row"><input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="YouTube link" aria-label="YouTube link"><button id="pasteBtn">Paste</button></div></div>
     </div>
     <div class="chosen" id="chosen" hidden><img id="cPic" alt=""><b id="cName"></b><button id="otherBtn">Choose a different video</button></div>
     <h1>2. Choose the language for the captions</h1>
@@ -51,7 +51,7 @@
     <div class="row"><span class="pct" id="pct"></span><span><b id="msg"></b><br><span class="soft" id="detail"></span></span></div>
     <ol id="steps"></ol>
     <p class="tip" id="plug" hidden>🔌 Please plug in the charger, so it does not run out of power.</p>
-    <p class="calm"><b>You do not need to do anything.</b> <span data-android="You can use other apps. If this device is switched off, your work is saved and this carries on when you open Vachanam again.">You can use the computer for other things, or close this window. If the computer sleeps or is switched off, your work is saved and this carries on when it is back on.</span></p>
+    <p class="calm"><b>You do not need to do anything.</b> <span data-android="You can use other apps. If this device is switched off, your work is saved and this carries on when you open Vajanam again.">You can use the computer for other things, or close this window. If the computer sleeps or is switched off, your work is saved and this carries on when it is back on.</span></p>
     <div class="row"><button id="stopBtn">Stop</button><span id="sure" class="row" hidden>Stop making this video? What is done so far is kept. <button id="stopYes">Yes, stop</button><button id="stopNo">No, keep going</button></span></div>
   </section>
 
@@ -93,7 +93,7 @@
 
   <section id="phone" hidden></section>
 </main>
-<dialog id="settings"><h1>Settings</h1><p><b data-android="Finished videos are saved in the gallery, in the album Vachanam">Finished videos are saved in this folder</b></p><p class="path" id="outPath"></p>
+<dialog id="settings"><h1>Settings</h1><p><b data-android="Finished videos are saved in the gallery, in the album Vajanam">Finished videos are saved in this folder</b></p><p class="path" id="outPath"></p>
 <div class="row"><button id="openOut" data-android="Open the gallery">Open folder</button><button id="changeOut">Change folder</button></div>
 <div class="row" style="margin-top:26px"><button id="updCheck">Check for a new version</button><span class="soft" id="updSaid" role="status"></span></div>
 <div class="keys" id="keys"></div>
