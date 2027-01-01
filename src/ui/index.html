@@ -20,8 +20,8 @@
     <p id="oops" class="bad" role="alert" hidden></p>
     <div class="panel loading" id="loading" role="status" hidden><span class="spin"></span><b id="loadText"></b></div>
     <div class="sources" id="sources">
-      <div class="source"><h2>From this computer</h2><p class="soft">Or drag a video into this window.</p><div class="row"><button id="findBtn">Choose a video</button></div></div>
-      <div class="source"><h2>From YouTube</h2><p class="soft">In YouTube press Share, then Copy link. Then press Paste here.</p><div class="row"><input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="YouTube link" aria-label="YouTube link"><button id="pasteBtn">Paste</button></div></div>
+      <div class="source"><h2 data-android="From this device">From this computer</h2><p class="soft" data-android="Any video in your gallery.">Or drag a video into this window.</p><div class="row"><button id="findBtn">Choose a video</button></div></div>
+      <div class="source"><h2>From YouTube</h2><p class="soft" data-android="In YouTube press Share, then choose Vachanam. Or Copy link, and press Paste here.">In YouTube press Share, then Copy link. Then press Paste here.</p><div class="row"><input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="YouTube link" aria-label="YouTube link"><button id="pasteBtn">Paste</button></div></div>
     </div>
     <div class="chosen" id="chosen" hidden><img id="cPic" alt=""><b id="cName"></b><button id="otherBtn">Choose a different video</button></div>
     <h1>2. Choose the language for the captions</h1>
@@ -49,14 +49,14 @@
     <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="track"><div class="fill" id="fill"></div></div>
     <div class="row"><span class="pct" id="pct"></span><span><b id="msg"></b><br><span class="soft" id="detail"></span></span></div>
     <ol id="steps"></ol>
-    <p class="tip" id="plug" hidden>🔌 Please plug in the charger, so the computer does not run out of power.</p>
-    <p class="calm"><b>You do not need to do anything.</b> You can use the computer for other things, or close this window. If the computer sleeps or is switched off, your work is saved and this carries on when it is back on.</p>
+    <p class="tip" id="plug" hidden>🔌 Please plug in the charger, so it does not run out of power.</p>
+    <p class="calm"><b>You do not need to do anything.</b> <span data-android="You can use other apps. If this device is switched off, your work is saved and this carries on when you open Vachanam again.">You can use the computer for other things, or close this window. If the computer sleeps or is switched off, your work is saved and this carries on when it is back on.</span></p>
     <div class="row"><button id="stopBtn">Stop</button><span id="sure" class="row" hidden>Stop making this video? What is done so far is kept. <button id="stopYes">Yes, stop</button><button id="stopNo">No, keep going</button></span></div>
   </section>
 
   <section id="done" class="panel" hidden>
     <h1 style="color:var(--ok)">✓ Your video is ready</h1><p class="path" id="dName"></p>
-    <div class="row"><button class="go" id="watchBtn">Watch video</button><button id="revealBtn">Open the folder</button><button data-new>Make another video</button></div>
+    <div class="row"><button class="go" id="watchBtn">Watch video</button><button id="revealBtn" data-android="Send it to somebody">Open the folder</button><button data-new>Make another video</button></div>
     <p class="tip" id="hard" style="margin-top:28px" hidden>The speech in this video was hard to hear, even after cleaning the sound. Please watch it once before you share it: some words may be wrong.</p>
     <p class="soft" style="margin-top:28px">Your original video has not been changed.</p>
   </section>
@@ -92,8 +92,8 @@
 
   <section id="phone" hidden></section>
 </main>
-<dialog id="settings"><h1>Settings</h1><p><b>Finished videos are saved in this folder</b></p><p class="path" id="outPath"></p>
-<div class="row"><button id="openOut">Open folder</button><button id="changeOut">Change folder</button></div>
+<dialog id="settings"><h1>Settings</h1><p><b data-android="Finished videos are saved in the gallery, in the album Vachanam">Finished videos are saved in this folder</b></p><p class="path" id="outPath"></p>
+<div class="row"><button id="openOut" data-android="Open the gallery">Open folder</button><button id="changeOut">Change folder</button></div>
 <div class="row" style="margin-top:26px"><button id="updCheck">Check for a new version</button><span class="soft" id="updSaid" role="status"></span></div>
 <div class="keys" id="keys"></div>
 <div id="devices"></div>

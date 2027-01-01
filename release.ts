@@ -2,6 +2,7 @@
 import { generateKeyPairSync, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { chmod, cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { ANDROID_APP, SOURCE } from "./src/source";
 
 const root = import.meta.dir;
 const notes = process.argv[2] ?? "";
@@ -60,7 +61,19 @@ for (const path of (await readdir(files, { recursive: true })).sort()) {
 const manifest = JSON.stringify({ version, notes, files: list });
 await Bun.write(join(next, "latest.json"), JSON.stringify({ manifest, signature: sign(null, Buffer.from(manifest), priv).toString("base64") }));
 await Bun.write(join(next, "public-key.pem"), createPublicKey(priv).export({ type: "spki", format: "pem" }));
-const source = (await import("./src/source")).SOURCE;
+// The Android app is one file, listed and signed the same way.
+const droid = Bun.spawnSync(["zsh", join(root, "android/build.sh")], { stdout: "inherit", stderr: "inherit", env: { ...process.env, TEST: "" } });
+if (droid.exitCode) process.exit(1);
+{
+  const data = await Bun.file(join(root, "assets", ANDROID_APP)).arrayBuffer();
+  const sha256 = new Bun.CryptoHasher("sha256").update(data).digest("hex");
+  const asset = `${sha256.slice(0, 12)}-${ANDROID_APP}`;
+  await Bun.write(join(assets, asset), data);
+  await Bun.write(join(next, ANDROID_APP), data);
+  const m = JSON.stringify({ version, notes, files: [{ path: ANDROID_APP, size: data.byteLength, sha256, asset }] });
+  await Bun.write(join(next, "latest-android.json"), JSON.stringify({ manifest: m, signature: sign(null, Buffer.from(m), priv).toString("base64") }));
+}
+const source = SOURCE;
 for (const n of ["install.ps1", "report.ps1"]) await Bun.write(join(next, n), (await Bun.file(join(root, "src", n)).text()).replace("__BASE__", source));
 await rm(join(root, "dist"), { recursive: true, force: true });
 await Bun.$`mv ${next} ${join(root, "dist")}`;

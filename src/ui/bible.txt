@@ -5,7 +5,7 @@ const Bible = (() => {
   const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const get = async (path, q) => { const r = await fetch(`/api/bible/${path}?${new URLSearchParams(q)}`); const j = await r.json(); if (j.error) throw new Error(j.error); return j; };
 
-  let S, lang, books = [], at = null, page = null, whole = kept("whole", false), size = kept("size", 32), marks = new Set(kept("marks", [])), hits = [], pick = 0, asked = 0, ready = false;
+  let S, lang, books = [], at = null, page = null, whole = kept("whole", false), size = kept("size", innerWidth < 620 ? 20 : 32), marks = new Set(kept("marks", [])), hits = [], pick = 0, asked = 0, ready = false;
   const HELP = [["John", "see all chapters"], ["John 1:14", "one verse"], ["John 1:15-20", "from 15 to 20"], ["John 1:15;20", "only 15 and 20"]];
 
   const say = (t) => { $("bNote").hidden = !t; $("bNote").textContent = t || ""; };
@@ -123,7 +123,7 @@ const Bible = (() => {
   $("only").onclick = () => { whole = false; keep("whole", whole); draw(true); };
   $("whole").onclick = () => { whole = true; keep("whole", whole); draw(true); };
   $("unmark").onclick = () => { for (const v of page.verses) marks.delete(`${at.book}.${at.chapter}.${v.n}`); keep("marks", [...marks]); draw(); };
-  const resize = (d) => { size = Math.max(20, Math.min(96, size + d)); keep("size", size); draw(); };
+  const resize = (d) => { size = Math.max(14, Math.min(96, size + d)); keep("size", size); draw(); };
   $("smaller").onclick = () => resize(-4); $("bigger").onclick = () => resize(4);
   let awake;
   $("full").onclick = () => $("stage").requestFullscreen();

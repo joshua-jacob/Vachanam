@@ -65,7 +65,7 @@ def needed(d):
 # Only the libraries something really asks for.
 # Where two bring the same one, the newest: older programs run with it, newer ones need it.
 have = {**pylib, **ff, **node}
-SYSTEM = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libz.so", "libEGL.so", "libGLESv2.so", "libjnigraphics.so", "libmediandk.so", "libOpenSLES.so", "libOpenCL.so", "libvulkan.so", "libcamera2ndk.so", "libnativewindow.so", "libstdc++.so", "libGLESv1_CM.so", "libGLESv3.so", "libaaudio.so"}
+SYSTEM = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libz.so", "libEGL.so", "libGLESv2.so", "libjnigraphics.so", "libmediandk.so", "libOpenSLES.so", "libvulkan.so", "libcamera2ndk.so", "libnativewindow.so", "libstdc++.so", "libGLESv1_CM.so", "libGLESv3.so", "libaaudio.so"}
 libs, missing = {}, set()
 todo = [n for d in programs.values() for n in needed(d)] + [n for k, d in py.items() if d[:4] == b"\x7fELF" for n in needed(d)]
 while todo:

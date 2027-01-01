@@ -3,8 +3,9 @@ const Share = (() => {
   const box = document.getElementById("share");
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   const post = async (path, body) => { const r = await fetch("/api/share/" + path, { method: "POST", body: JSON.stringify(body || {}) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j; };
-  let S, on = false, view = "", T = null, typing = null, said = "", watching = null, capture = null;
+  let S, on = false, view = "", T = null, typing = null, said = "", watching = null, capture = null, turn = 0, mirrorIt = false;
   const android = () => S.platform === "android";
+  const clock = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
   const here = () => (android() ? "this device" : "this laptop");
   const button = (cls, text, fn) => { const b = el("button", cls, text); b.onclick = async () => { b.disabled = true; said = ""; try { await fn(); } catch (e) { said = e instanceof TypeError ? "The app did not answer. Please try again." : e.message; } b.disabled = false; view = ""; await tick(); }; return b; };
   function show(key, make) { if (view === key) return; view = key; box.replaceChildren(...make().filter(Boolean)); }
@@ -51,7 +52,11 @@ const Share = (() => {
     const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
     let decoder = null, kind = "", t = 0, wake = null, buf = new Uint8Array(0);
     const fresh = () => new VideoDecoder({
-      output(f) { if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight; } ctx.drawImage(f, 0, 0); f.close(); canvas.dataset.frames = Number(canvas.dataset.frames || 0) + 1; },
+      output(f) {
+        // A camera's picture comes as the camera lies in the phone; turn it the right way up.
+        const side = turn % 180 === 90, w = side ? f.displayHeight : f.displayWidth, h = side ? f.displayWidth : f.displayHeight;
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        ctx.setTransform(mirrorIt ? -1 : 1, 0, 0, 1, w / 2, h / 2); ctx.rotate((turn * Math.PI) / 180); ctx.drawImage(f, -f.displayWidth / 2, -f.displayHeight / 2); f.close(); canvas.dataset.frames = Number(canvas.dataset.frames || 0) + 1; },
       error(e) { console.error("decoder", e); kind = ""; },
     });
     try {
@@ -85,7 +90,8 @@ const Share = (() => {
     const two = el("div", "sources");
     two.append(
       card("Share", `Show the screen of ${here()} on another tablet, phone or laptop.`, "Share my screen", () => (android() ? post("mode", { mode: "share" }) : record())),
-      card("Mirror", `See the screen of another tablet, phone or laptop here, on ${here()}.`, "Mirror another screen", () => post("mode", { mode: "mirror" })));
+      card("Mirror", `See another device's screen, or a phone's camera, here on ${here()}.`, "Mirror another screen", () => post("mode", { mode: "mirror" })));
+    if (android()) two.append(card("Camera", "Stand this device up and let it film you. You see the picture and press Record on your other device.", "Use as a camera", () => post("mode", { mode: "share", camera: true })));
     return [el("h1", "", "Sharing"), said && el("p", "bad", said), two, el("p", "soft", "Both devices need the Vachanam app, and the same Wi-Fi. No Wi-Fi? Turn on the hotspot of one device and connect the other to it.")];
   };
   const stopBtn = (text) => button("", text, async () => { if (capture) capture(); watching?.abort(); await post("mode", { mode: null }); });
@@ -102,12 +108,12 @@ const Share = (() => {
       panel.append(el("h1", "", `Type the number showing on ${d.name}`), el("p", "", "It has 4 digits. You only do this once."), form); if (said) panel.append(el("p", "bad", said));
       setTimeout(() => input.focus()); return [panel];
     }
-    panel.append(el("h1", "", share ? "Ready to share. Now the other device" : "Ready to mirror. Now the other device"));
+    panel.append(el("h1", "", T.asCamera ? "This device is the camera. Now the other one" : share ? "Ready to share. Now the other device" : "Ready to mirror. Now the other device"));
     if (T.problem || said) panel.append(el("p", "bad", T.problem || said));
     if (near.length) {
       const list = el("div", "devices");
       for (const d of near) {
-        const row = el("div", "device"), info = el("span"); info.append(el("b", "", `${d.kind === "laptop" ? "💻" : "📱"} ${d.name}`), el("span", "soft", d.old ? "needs the new app: see the Android app tab" : !d.mode ? `press ${other} on it` : d.paired ? "connecting…" : "ready"));
+        const row = el("div", "device"), info = el("span"); info.append(el("b", "", `${d.camera ? "🎥" : d.kind === "laptop" ? "💻" : "📱"} ${d.name}`), el("span", "soft", d.old ? "needs the new app: see the Android app tab" : !d.mode ? `press ${other} on it` : d.paired ? "connecting…" : "ready"));
         row.append(info); if (!d.old && !d.paired && d.mode) row.append(button("go", "Connect", async () => { typing = d.id; }));
         list.append(row);
       }
@@ -117,16 +123,47 @@ const Share = (() => {
     const ask = el("div", "ask"); ask.append(el("span", "", "If the other device asks for a number, type this there:"), el("b", "", T.code));
     panel.append(steps, ask, stopBtn("Stop")); return [panel];
   };
+  const filming = () => {
+    const p = el("div", "panel"), c = T.camera || {};
+    p.append(...[el("h1", "", c.recording ? `● Recording  ${clock(c.seconds)}` : "✓ This is the camera now"), el("p", "", `${T.links.map((l) => l.name).join(" and ")} can see the picture and press Record. Stand this device up and leave it there. You can turn its screen off.`), c.saved && el("p", "calm", "Saved in this device's gallery."), c.problem && el("p", "bad", c.problem), stopBtn(c.recording ? "Stop and save" : "Stop being the camera")].filter(Boolean));
+    return [p];
+  };
   const sharing = () => { const p = el("div", "panel"); p.append(el("h1", "", `✓ ${T.links.map((l) => l.name).join(" and ")} ${T.links.length > 1 ? "are" : "is"} showing your screen`), el("p", "", "Open anything you like. Everything on your screen can be seen there, including messages."), button("go", "Stop sharing", async () => { if (capture) capture(); await post("mode", { mode: null }); })); return [p]; };
   const mirror = () => {
     const s = el("div"); s.id = "screen"; const bar = el("div", "bar2"), full = el("button", "", "Full screen"), c = el("canvas"); c.width = 16; c.height = 9;
-    full.onclick = () => s.requestFullscreen(); const r = el("div", "row"); r.append(full, stopBtn("Stop")); bar.append(el("b", "", T.links[0].name), r); s.append(bar, c); play(c); return [s];
+    full.onclick = () => s.requestFullscreen(); const r = el("div", "row"); r.append(full, stopBtn("Stop")); bar.append(el("b", "", T.links[0].name), r); s.append(bar, c); if (T.links[0].camera) s.append(remote(T.links[0].name)); play(c); return [s];
   };
+  /** What he presses to work the phone's camera from here. */
+  let show2 = null;
+  function remote(name) {
+    const box = el("div", "remote"), rec = el("button", "rec"), time = el("b", "time"), mic = el("select"), flip = el("button", "", "Turn camera round"), out = el("button", "", "−"), zoom = el("span", "zoom"), more = el("button", "", "+"), light = el("button", "", "Light"), note = el("p", "note"), meter = el("div", "meter"), lev = el("i");
+    meter.append(lev); mic.setAttribute("aria-label", "Microphone"); out.setAttribute("aria-label", "Zoom out"); more.setAttribute("aria-label", "Zoom in");
+    let c = null, asked = 0, mics = "";
+    const tell = async (what, value) => { asked = Date.now(); try { const r = await fetch("/api/share/camera", { method: "POST", body: JSON.stringify({ do: what, value }) }).then((r) => r.json()); if (r.error) note.textContent = r.error; } catch { note.textContent = "The app did not answer. Please press it again."; } setTimeout(ask, 350); };
+    const draw = () => {
+      if (!c) { rec.disabled = true; return; }
+      rec.disabled = Date.now() - asked < 900; rec.className = "rec" + (c.recording ? " on" : ""); rec.textContent = c.recording ? "Stop" : "Record"; rec.setAttribute("aria-label", c.recording ? "Stop recording" : "Start recording");
+      time.textContent = c.recording ? "● " + clock(c.seconds) : ""; lev.style.width = (c.recording ? c.level : 0) + "%"; meter.hidden = !c.recording;
+      const key = JSON.stringify(c.mics); if (key !== mics) { mics = key; mic.replaceChildren(...c.mics.map((m) => { const o = el("option", "", m.name); o.value = m.id; return o; })); }
+      if (document.activeElement !== mic) mic.value = c.mic; mic.disabled = flip.disabled = c.recording;
+      zoom.textContent = c.zoom.toFixed(1) + "×"; out.disabled = c.zoom <= 1; more.disabled = c.zoom >= c.maxZoom; light.hidden = !c.hasLight; light.classList.toggle("on", c.light);
+      note.textContent = c.problem || (c.recording ? "" : c.saved ? `✓ Saved in the gallery of ${name}` : "");
+    };
+    const ask = async () => { const r = await fetch("/api/share/camera", { method: "POST", body: "{}" }).then((r) => r.json()).catch(() => null); if (r && r.mics) { c = r; turn = r.turn; mirrorIt = r.front; draw(); } };
+    rec.onclick = () => { rec.disabled = true; tell(c.recording ? "stop" : "record"); };
+    mic.onchange = () => tell("mic", Number(mic.value)); flip.onclick = () => tell("flip"); light.onclick = () => tell("light", c.light ? 0 : 1);
+    out.onclick = () => tell("zoom", Math.max(1, c.zoom - (c.zoom > 3 ? 1 : 0.5))); more.onclick = () => tell("zoom", Math.min(c.maxZoom, c.zoom + (c.zoom >= 3 ? 1 : 0.5)));
+    const a = el("div", "row"), b = el("div", "row"), micRow = el("label", "row mic"); micRow.append(el("span", "", "Microphone"), mic);
+    a.append(rec, time, meter); b.append(micRow, out, zoom, more, light, flip); box.append(a, note, b);
+    clearInterval(show2); show2 = setInterval(() => (box.isConnected ? ask() : (clearInterval(show2), (turn = 0), (mirrorIt = false))), 800); ask(); draw();
+    return box;
+  }
   async function tick() {
     const t = await fetch("/api/share/state").then((r) => r.json()).catch(() => null);
     if (!t || !on) return;
     T = t;
-    if (T.mode === "mirror" && T.links.length) { typing = null; if (!watching) view = ""; show("mirror" + T.links[0].id, mirror); }
+    if (T.mode === "mirror" && T.links.length) { typing = null; if (!watching) view = ""; show("mirror" + T.links[0].id + T.links[0].camera, mirror); }
+    else if (T.mode === "share" && T.asCamera && T.links.length) { typing = null; show("filming" + JSON.stringify([T.links, T.camera && [T.camera.seconds, T.camera.recording, T.camera.saved, T.camera.problem]]), filming); }
     else if (T.mode === "share" && T.links.length) { typing = null; show("sharing" + T.links.length, sharing); }
     else if (T.mode) show("find" + JSON.stringify([T.mode, typing, typing ? said : [T.near, T.code, T.problem, said]]), finding);
     else show("choose" + said, choices);

@@ -1,9 +1,13 @@
 # Vachanam
 
-A Windows app for Dad, with three screens:
+Made for Dad. Three screens:
 - **Captions**: a video from the computer or a YouTube link becomes a copy with captions on it.
 - **Bible**: English beside one of 14 Indian languages, for sharing on Zoom.
-- **Tablet**: the Android tablet's screen, live, over Wi-Fi or the tablet's own hotspot (`android/`).
+- **Sharing**: any laptop, tablet or phone with the app can share its screen or mirror another's, over Wi-Fi or a hotspot.
+  A phone can also be the camera, worked from the other device; the recording stays in the phone's gallery.
+
+There is a Windows app and an Android app, and they are the same program: `src/` runs under Bun on Windows, and under
+Node inside `android/` (`src/android/bun.ts` supplies the few Bun features it uses). The pages in `src/ui/` are shared too.
 
 It runs on the PC. The program file is still called VideoCaptions.exe so that older copies can update. The AI is Google Gemini's free tier. This Mac only hands out the app and its updates.
 
@@ -18,7 +22,7 @@ and add the key in Settings. Without it the app shows the KJV.
 The Indian Bibles are from eBible.org (CC BY-SA); `tools/build-bibles.py` made `assets/bibles`.
 
 ## Other files the build needs
-`assets/tools/yt-dlp.exe` and `assets/tools/qjs.exe` (quickjs-ng), from their GitHub releases. `android/build.sh` makes the tablet app.
+`assets/tools/yt-dlp.exe` and `assets/tools/qjs.exe` (quickjs-ng), from their GitHub releases. `android/build.sh` makes the Android app (it fetches the pinned parts in `android/parts.txt`; `TEST=1` makes one that can be looked into).
 Keep `.apk-key.jks`: a tablet app signed with a different key cannot replace the installed one.
 
 ## Sending an update, from anywhere

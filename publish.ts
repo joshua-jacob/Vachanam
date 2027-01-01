@@ -18,5 +18,5 @@ for (const [i, n] of missing.entries()) {
   await $`gh release upload ${tag} ${join(dist, "assets", n)} -R ${at} --clobber`.quiet();
 }
 // Last of all, so nobody is offered a version whose files are not there yet.
-await $`gh release upload ${tag} ${join(dist, "install.ps1")} ${join(dist, "report.ps1")} ${join(dist, "latest.json")} -R ${at} --clobber`;
+await $`gh release upload ${tag} ${join(dist, "install.ps1")} ${join(dist, "report.ps1")} ${join(dist, ANDROID_APP)} ${join(dist, "latest-android.json")} ${join(dist, "latest.json")} -R ${at} --clobber`;
 console.log(`\nPublished. To install or repair from anywhere:\n\n  irm ${SOURCE}/install.ps1 | iex\n`);

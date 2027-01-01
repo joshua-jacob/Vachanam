@@ -15,4 +15,14 @@ The Windows download includes these unmodified programs and texts, each under it
 | Sanskrit New Testament, © SanskritBible.in | CC BY-SA 4.0 | https://ebible.org |
 | King James Version | Public domain | https://ebible.org |
 
+The Android app also includes:
+
+| Part | Licence | Source |
+|---|---|---|
+| FFmpeg 7.1, GPL build, and Python 3 with yt-dlp, as packed by youtubedl-android 0.18.1 | GPL v3; PSF; Unlicense | https://github.com/yausername/youtubedl-android |
+| QuickJS | MIT | https://bellard.org/quickjs |
+| Node.js 24 with ICU, OpenSSL, SQLite, c-ares, zlib, libc++, as packed by Termux | MIT, Unicode, Apache 2.0, public domain, and others | https://github.com/termux/termux-packages |
+
+The exact files, with their checksums, are listed in `android/parts.txt`.
+
 The Bible texts were converted to the app's own file format by `tools/build-bibles.py`; the wording is unchanged.

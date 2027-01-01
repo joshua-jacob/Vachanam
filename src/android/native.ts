@@ -6,13 +6,14 @@ import { createInterface } from "node:readline";
  */
 const waiting = new Map<number, (v: any) => void>();
 let n = 0;
-export const heard: { capture?: (on: boolean) => void} = {};
+export const heard: { capture?: (on: boolean) => void; camera?: (state: unknown) => void } = {};
 if (process.env.VACHANAM_ANDROID)
   // When the app goes, its end of the line closes, and the engine goes too.
   createInterface({ input: process.stdin }).on("close", () => process.exit(0)).on("line", (l) => {
     try {
       const j = JSON.parse(l);
       if (j.id) waiting.get(j.id)?.(j.value), waiting.delete(j.id);
+      else if (j.event === "camera") heard.camera?.(j.value);
       else if (j.event === "capture") heard.capture?.(!!j.value);
     } catch (e) {
       console.error("native", e);

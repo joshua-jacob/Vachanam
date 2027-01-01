@@ -13,7 +13,7 @@ import { makeGiver } from "./give";
 import { ANDROID_APP, PUBLIC_KEY, SOURCE } from "./source";
 import { findUpdate, installUpdate } from "./update";
 import qrcode from "qrcode-generator";
-import { makeSharing } from "./share";
+import { makeSharing, type Camera, type Command } from "./share";
 import { aboutVideo, download, youtubeId } from "./youtube";
 import page from "./ui/index.html" with { type: "text" };
 import css from "./ui/style.css" with { type: "text" };
@@ -86,11 +86,12 @@ const saveSettings = async () => {
 };
 
 // Stopped from the notification, or by Android itself.
+heard.camera = (c) => sharing.cameraIs(c as Camera);
 heard.capture = (on) => void (on || (sharing.busy && sharing.setMode(null)));
 
 const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"), cache: join(DATA, "nkjv"), key: () => config.bibleKey });
 const giveApk = makeGiver(join(DATA, "android"), process.env.CAPTIONS_SOURCE ?? SOURCE);
-const sharing = makeSharing({ file: join(DATA, "sharing.json"), name: deviceName(), kind: ANDROID ? "android" : "laptop", onMode: (m) => ANDROID && void native("capture", { on: m === "share" }).then((ok) => ok || sharing.setMode(null)), needKey: () => ANDROID && void native("key"), fixed: process.env.CAPTIONS_SHARE?.split(","), port: Number(process.env.CAPTIONS_SHARE_PORT) || undefined });
+const sharing = makeSharing({ file: join(DATA, "sharing.json"), name: deviceName(), kind: ANDROID ? "android" : "laptop", onMode: (m, camera) => ANDROID && void native(camera ? "camera" : "capture", { on: m === "share" }).then((ok) => ok || sharing.setMode(null)), control: (c) => void native("control", c), needKey: () => ANDROID && void native("key"), fixed: process.env.CAPTIONS_SHARE?.split(","), port: Number(process.env.CAPTIONS_SHARE_PORT) || undefined });
 
 type Job = { file: string; link?: string; title: string; lang: string; look?: Look; cleanSound?: boolean; state: "working" | "done" | "failed"; progress: Omit<Progress, "step"> & { step: number }; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
 let job: Job | null = null;
@@ -328,8 +329,10 @@ async function api(req: Request, url: URL): Promise<Response> {
       return Response.json({ file });
     }
     case "share/mode":
-      await sharing.setMode(body.mode === "share" || body.mode === "mirror" ? body.mode : null);
+      await sharing.setMode(body.mode === "share" || body.mode === "mirror" ? body.mode : null, ANDROID && !!body.camera);
       return Response.json({});
+    case "share/camera":
+      return Response.json((await sharing.remote(body.do ? (body as unknown as Command) : undefined)) ?? {});
     case "share/pair":
       await sharing.pair(body.id ?? "", body.code ?? "");
       return Response.json({});

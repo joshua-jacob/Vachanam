@@ -95,6 +95,21 @@ public final class MainActivity extends Activity {
         // Straight to "whole screen", so he is not asked to choose between one app and everything.
         startActivityForResult(Build.VERSION.SDK_INT >= 34 ? m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) : m.createScreenCaptureIntent(), CAPTURE);
     }
+    void camera(Engine.Reply r) {
+        reply = r;
+        java.util.List<String> need = new java.util.ArrayList<>();
+        for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED && !need.isEmpty()) need.add(Manifest.permission.BLUETOOTH_CONNECT);
+        if (need.isEmpty()) started(); else requestPermissions(need.toArray(new String[0]), 8);
+    }
+    private void started() {
+        Engine.Reply r = reply; reply = null; if (r == null) return;
+        boolean ok = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        if (ok) startForegroundService(new Intent(this, CameraService.class));
+        else Toast.makeText(this, "Vachanam needs the camera and the microphone for this. Press it again and choose Allow.", Toast.LENGTH_LONG).show();
+        r.say(ok);
+    }
+    @Override public void onRequestPermissionsResult(int q, String[] p, int[] g) { if (q == 8) started(); }
     @Override protected void onActivityResult(int q, int result, Intent d) {
         Engine.Reply r = reply; reply = null;
         if (r == null) return;

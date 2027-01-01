@@ -13,7 +13,10 @@ import { PlainError } from "./gemini";
  */
 export const SHARE_PORT = 47812;
 export type Mode = "share" | "mirror" | null;
-type Hello = { app: string; id: string; name: string; kind: string; mode: Mode; port?: number };
+type Hello = { app: string; id: string; name: string; kind: string; mode: Mode; camera?: boolean; port?: number };
+/** What a phone used as a camera says about itself, and what it can be told. */
+export type Camera = { recording: boolean; seconds: number; mics: { id: number; name: string }[]; mic: number; front: boolean; zoom: number; maxZoom: number; light: boolean; hasLight: boolean; turn: number; level: number; saved?: string; problem?: string };
+export type Command = { do: "record" | "stop" | "flip" | "zoom" | "light" | "mic"; value?: number };
 type Found = Hello & { host: string; at: number; old?: boolean };
 /** `mine` is the secret I show them; `theirs` is the secret they show me. */
 type Peer = { name: string; kind: string; mine?: string; theirs?: string; paired: number; seen: number };
@@ -108,7 +111,7 @@ export class Feed {
 const same = (a: string, b?: string) => !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const clean = (s: unknown) => String(s ?? "").replace(/[\x00-\x1f]/g, "").slice(0, 60);
 
-export function makeSharing(o: { file: string; name: string; kind: "laptop" | "android"; port?: number; fixed?: string[]; onMode?: (m: Mode) => void; needKey?: () => void }) {
+export function makeSharing(o: { file: string; name: string; kind: "laptop" | "android"; port?: number; fixed?: string[]; onMode?: (m: Mode, camera: boolean) => void; needKey?: () => void; control?: (c: Command) => void }) {
   const port = o.port ?? SHARE_PORT;
   let me = "";
   let peers: Record<string, Peer> = {};
@@ -117,6 +120,10 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
   let code = "", wrong = 0;
   let wanted = 0, looking = false, keyWanted = true;
   let problem = "";
+  /** Set while this phone is being a camera rather than sharing its screen. */
+  let camera: Camera | null = null, asCamera = false;
+  /** The camera we are looking through. */
+  let far: { id: string; state: Camera } | null = null;
   const found = new Map<string, Found>();
   /** Who is connected now, and how to end it. */
   const links = new Map<string, { name: string; stop: () => void }>();
@@ -142,7 +149,7 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
     if (!j.id) await save();
   })();
 
-  const card = (): Hello => ({ app: "vachanam", id: me, name: o.name, kind: o.kind, mode, port });
+  const card = (): Hello => ({ app: "vachanam", id: me, name: o.name, kind: o.kind, mode, camera: asCamera || undefined, port });
   const headers = () => ({ "X-Vachanam": encodeURIComponent(JSON.stringify(card())) });
 
   // ---- being called ----
@@ -173,6 +180,9 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
       newCode();
       const token = randomBytes(24).toString("hex");
       peers[who.id] = { ...peers[who.id], name: clean(who.name), kind: clean(who.kind), theirs: token, paired: Date.now(), seen: Date.now() };
+      // Each can call the other from now on: whoever typed the number sends a secret of their own.
+      const back = q("back");
+      if (/^[0-9a-f]{48}$/.test(back)) peers[who.id]!.mine = back;
       await save();
       return Response.json({ token });
     }
@@ -181,6 +191,13 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
     if (url.pathname === "/unpair") {
       await forget(who.id, false);
       return Response.json({});
+    }
+    if (url.pathname === "/camera" && asCamera && mode === "share") {
+      if (req.method === "POST") {
+        const c = (await req.json().catch(() => null)) as Command | null;
+        if (c && ["record", "stop", "flip", "zoom", "light", "mic"].includes(c.do)) o.control?.({ do: c.do, value: Number(c.value) || 0 });
+      }
+      return Response.json(camera ?? {});
     }
     if (url.pathname === "/stream" && mode === "share") {
       if (links.has(who.id)) return no(409);
@@ -233,10 +250,19 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
   }
 
   // ---- calling ----
+  const facing = new Map<string, number>();
+  /** Calls that have not been answered yet. */
+  const dialing = new Map<string, AbortController>();
   const call = (f: Found, path: string, init: RequestInit = {}) => fetch(`http://${f.host}${path}`, { ...init, headers: { ...headers(), ...(init.headers as Record<string, string>) } });
   async function open(f: Found) {
     const token = peers[f.id]?.mine;
-    if (!token || links.has(f.id) || !mode || !f.mode || f.mode === mode || (mode === "mirror" && links.size)) return;
+    // Both may be able to call. The one who wants to see goes first; the other steps in if nothing has come of it.
+    if (mode === "share" && f.mode === "mirror" && !links.has(f.id)) {
+      const since = facing.get(f.id) ?? Date.now();
+      facing.set(f.id, since);
+      if (peers[f.id]?.theirs && Date.now() - since < 4000) return;
+    } else facing.delete(f.id);
+    if (!token || links.has(f.id) || dialing.has(f.id) || !mode || !f.mode || f.mode === mode || (mode === "mirror" && links.size)) return;
     const q = `token=${encodeURIComponent(token)}`;
     const refused = async (status: number) => {
       if (status === 403 && peers[f.id]) {
@@ -247,10 +273,11 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
     };
     if (mode === "mirror") {
       const stop = new AbortController();
-      links.set(f.id, { name: f.name, stop: () => stop.abort() });
+      dialing.set(f.id, stop);
       const r = await call(f, `/stream?${q}`, { signal: stop.signal }).catch(() => null);
-      links.delete(f.id);
-      if (r?.ok && r.body && mode === "mirror" && !stop.signal.aborted) await take(f.id, f.name, r.body, stop);
+      dialing.delete(f.id);
+      if (links.size) stop.abort();
+      else if (r?.ok && r.body && mode === "mirror" && !stop.signal.aborted) await take(f.id, f.name, r.body, stop);
       else await refused(r?.status ?? 0);
     } else {
       const body = give(f.id, f.name);
@@ -282,7 +309,7 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
         if (!j || j.id === me) return;
         if (j.app === "vachanam-tab") return void found.set(j.id, { ...j, name: clean(j.name), kind: "android", mode: null, host, at: Date.now(), old: true });
         if (j.app !== "vachanam" || typeof j.id !== "string") return;
-        const f: Found = { app: j.app, id: j.id, name: clean(j.name), kind: clean(j.kind), mode: j.mode === "share" || j.mode === "mirror" ? j.mode : null, host, at: Date.now() };
+        const f: Found = { app: j.app, id: j.id, name: clean(j.name), kind: clean(j.kind), mode: j.mode === "share" || j.mode === "mirror" ? j.mode : null, camera: !!j.camera, host, at: Date.now() };
         found.set(f.id, f);
         if (hosts[0] !== host) hosts = [host, ...hosts.filter((h) => h !== host)];
         const p = peers[f.id];
@@ -349,20 +376,25 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
       void look();
       return {
         mode, code, name: o.name, problem,
-        near: [...found.values()].filter((f) => f.old || !mode || !f.mode || f.mode !== mode).map((f) => ({ id: f.id, name: f.name, kind: f.kind, mode: f.mode, old: !!f.old, paired: !!peers[f.id]?.mine, on: links.has(f.id) })),
-        links: [...links].map(([id, l]) => ({ id, name: l.name })),
+        near: [...found.values()].filter((f) => f.old || !mode || !f.mode || f.mode !== mode).map((f) => ({ id: f.id, name: f.name, kind: f.kind, mode: f.mode, camera: !!f.camera, old: !!f.old, paired: !!peers[f.id]?.mine, on: links.has(f.id) })),
+        links: [...links].map(([id, l]) => ({ id, name: l.name, camera: mode === "mirror" && !!found.get(id)?.camera })),
+        asCamera, camera: asCamera ? camera : null, far: far && links.has(far.id) ? far.state : null,
       };
     },
-    async setMode(m: Mode) {
+    async setMode(m: Mode, withCamera = false) {
       await ready;
-      if (m === mode) return;
+      if (m === mode && withCamera === asCamera) return;
       for (const l of links.values()) l.stop();
+      for (const d of dialing.values()) d.abort();
       mine.end();
       theirs.end();
       mode = m;
+      asCamera = m === "share" && withCamera;
+      camera = far = null;
+      facing.clear();
       problem = "";
       keyWanted = true;
-      o.onMode?.(m);
+      o.onMode?.(m, asCamera);
       void look();
       for (const f of found.values()) void meet(f.host);
     },
@@ -370,10 +402,14 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
     async pair(id: string, typed: string) {
       const f = found.get(id);
       if (!f) throw new PlainError("That device is not there any more. Please check it is on the same Wi-Fi.");
-      const r = await call(f, `/pair?code=${encodeURIComponent(typed.trim())}`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
-      if (!r) throw new PlainError("The other device did not answer. Please try again.");
-      if (!r.ok) throw new PlainError("That is not the number on the other device. Please look again.");
-      peers[id] = { ...peers[id], name: f.name, kind: f.kind, mine: ((await r.json()) as { token: string }).token, paired: Date.now(), seen: Date.now() };
+      const back = randomBytes(24).toString("hex"), before = peers[id];
+      // Noted before asking: the other side may call back before its answer has even arrived.
+      const now = (peers[id] = { ...before, name: f.name, kind: f.kind, theirs: back, paired: Date.now(), seen: Date.now() });
+      const undo = () => void (before ? (peers[id] = before) : delete peers[id]);
+      const r = await call(f, `/pair?code=${encodeURIComponent(typed.trim())}&back=${back}`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+      if (!r) throw (undo(), new PlainError("The other device did not answer. Please try again."));
+      if (!r.ok) throw (undo(), new PlainError("That is not the number on the other device. Please look again."));
+      now.mine = ((await r.json()) as { token: string }).token;
       await save();
       void open(f);
     },
@@ -391,6 +427,22 @@ export function makeSharing(o: { file: string; name: string; kind: "laptop" | "a
       const key = keyWanted;
       keyWanted = false;
       return { stop: false, key };
+    },
+    /** From this phone's own camera. */
+    cameraIs(c: Camera) {
+      if (asCamera) camera = c;
+    },
+    /** Ask the camera we are looking through how it is, and perhaps tell it something. */
+    async remote(c?: Command) {
+      const id = [...links.keys()][0], f = id ? found.get(id) : undefined, token = id ? peers[id]?.mine : undefined;
+      if (!id || !f?.camera || !token) return null;
+      const r = await call(f, `/camera?token=${encodeURIComponent(token)}`, { method: c ? "POST" : "GET", body: c && JSON.stringify(c), signal: AbortSignal.timeout(4000) }).catch(() => null);
+      if (!r?.ok) {
+        if (c) throw new PlainError("The phone did not answer. Please press it again.");
+        return null;
+      }
+      far = { id, state: (await r.json()) as Camera };
+      return far.state;
     },
     watch: (signal: AbortSignal) => (mode === "mirror" && links.size ? theirs.watch(signal) : null),
     get busy() {

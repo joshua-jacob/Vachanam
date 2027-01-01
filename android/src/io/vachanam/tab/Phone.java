@@ -22,9 +22,14 @@ final class Phone implements Engine.Hands {
         switch (q.getString("what")) {
             case "pick": if (a == null) r.say(null); else main.post(() -> a.pick(r)); return;
             case "capture":
-                if (!q.optBoolean("on")) { app.stopService(new Intent(app, ShareService.class)); r.say(true); }
+                if (!q.optBoolean("on")) { app.stopService(new Intent(app, ShareService.class)); app.stopService(new Intent(app, CameraService.class)); r.say(true); }
                 else if (a == null) r.say(false); else main.post(() -> a.capture(r));
                 return;
+            case "camera":
+                if (!q.optBoolean("on")) { app.stopService(new Intent(app, CameraService.class)); app.stopService(new Intent(app, ShareService.class)); r.say(true); }
+                else if (a == null) r.say(false); else main.post(() -> a.camera(r));
+                return;
+            case "control": { CameraService c = CameraService.on; if (c != null) c.command(q); r.say(c != null); return; }
             case "key": { Runnable k = ShareService.wholePicture; if (k != null) k.run(); r.say(true); return; }
             case "working": {
                 Intent i = new Intent(app, WorkService.class);
@@ -34,7 +39,7 @@ final class Phone implements Engine.Hands {
             case "progress": WorkService.show(app, q.optString("title"), q.optInt("percent")); r.say(true); return;
             case "finished": WorkService.finished(app, q.optString("title"), q.optBoolean("ok")); r.say(true); return;
             case "battery": { BatteryManager b = app.getSystemService(BatteryManager.class); r.say(b != null && !b.isCharging()); return; }
-            case "keep": r.say(keep(new File(path))); return;
+            case "keep": r.say(keep(app, new File(path))); return;
             case "watch": start(new Intent(Intent.ACTION_VIEW).setDataAndType(find(path), "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); r.say(true); return;
             case "send": start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, find(path)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Send the video")); r.say(true); return;
             case "gallery": start(new Intent(Intent.ACTION_VIEW, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)); r.say(true); return;
@@ -48,7 +53,7 @@ final class Phone implements Engine.Hands {
     private void start(Intent i) { Context c = MainActivity.open; (c == null ? app : c).startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
 
     /** Into the gallery, in an album of its own. */
-    private String keep(File f) throws IOException {
+    static String keep(Context app, File f) throws IOException {
         ContentResolver cr = app.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.Video.Media.DISPLAY_NAME, f.getName()); v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");

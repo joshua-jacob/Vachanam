@@ -102,3 +102,26 @@ test("a slow watcher skips ahead to a whole picture", async () => {
   const { value } = await r.read();
   expect([...value!].filter((_, i) => i % 8 === 5)).toEqual([5]);
 });
+
+test("a phone as the camera: the other device sees it, and its Record button reaches the phone", async () => {
+  const told: unknown[] = [];
+  const phone = makeSharing({ file: join(dir, "p.json"), name: "Phone", kind: "android", port: 52160, fixed: ["127.0.0.1:52161"], control: (c) => told.push(c) });
+  const tab = makeSharing({ file: join(dir, "t.json"), name: "Tab", kind: "android", port: 52161, fixed: ["127.0.0.1:52160"] });
+  await phone.setMode("share", true);
+  await tab.setMode("mirror");
+  const now = { recording: false, seconds: 0, mics: [{ id: 1, name: "Phone" }], mic: 1, front: false, zoom: 1, maxZoom: 8, light: false, hasLight: true, turn: 90, level: 0 };
+  phone.cameraIs(now);
+  await until(async () => (await phone.state()).near[0]);
+  // Typed on the phone this time: the tablet must still be able to call it.
+  await phone.pair((await phone.state()).near[0]!.id, (await tab.state()).code);
+  await until(async () => (await tab.state()).links[0]?.camera);
+  expect(await tab.remote()).toEqual(now);
+  await tab.remote({ do: "record" });
+  await tab.remote({ do: "zoom", value: 2.5 });
+  expect(told).toEqual([{ do: "record", value: 0 }, { do: "zoom", value: 2.5 }]);
+  expect((await tab.state()).far).toEqual(now);
+  await phone.setMode("share", false);
+  await until(async () => !(await tab.state()).links[0]?.camera);
+  await expect(Promise.resolve(tab.remote())).resolves.toBeNull();
+  for (const s of [phone, tab]) await s.setMode(null);
+}, 30_000);

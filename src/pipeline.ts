@@ -215,7 +215,7 @@ export async function makeCaptions(o: {
           filter = f;
         }
       }
-      got = { ...best, filter, hard: !!filter || unclear(sound, mark) };
+      got = { ...best, filter, hard: !!filter || mark < 0.72 };
       await save(saved, got);
     }
     report(2, (i + 1) / parts, "Listening to the speech", parts > 1 ? `Part ${i + 1} of ${parts}` : undefined);
