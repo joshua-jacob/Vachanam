@@ -19,7 +19,8 @@ cp build/classes.dex build/out/; (cd build/out && zip -q -r -n .zip ../base.apk 
 $BT/zipalign -f 4 build/base.apk build/aligned.apk
 # The same key every time: Android refuses an update signed by a different one.
 KEY=../.apk-key.jks
-[ -f $KEY ] || (umask 077; keytool -genkeypair -keystore $KEY -storepass vachanam -keypass vachanam -alias tab -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Vachanam" 2>/dev/null)
+[ -f $KEY ] || { echo ".apk-key.jks is missing. Copy it from the old computer or the backup. See README.md."; exit 1; }
 $BT/apksigner sign --ks $KEY --ks-pass pass:vachanam --out $OUT build/aligned.apk
 rm -f $OUT.idsig
+$BT/apksigner verify --print-certs $OUT | grep -q 271c6a83817a065ddc802cbd66b56a43bb4af3f241e245e36c705774d790bec0 || { echo ".apk-key.jks is not the one installed copies trust. See README.md."; rm -f $OUT; exit 1; }
 ls -la $OUT

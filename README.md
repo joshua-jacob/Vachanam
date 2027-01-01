@@ -1,47 +1,105 @@
 # Vachanam
 
-Made for Dad. Three screens:
-- **Captions**: a video from the computer or a YouTube link becomes a copy with captions on it.
-- **Bible**: English beside one of 14 Indian languages, for sharing on Zoom.
-- **Sharing**: any laptop, tablet or phone with the app can share its screen or mirror another's, over Wi-Fi or a hotspot.
-  A phone can also be the camera, worked from the other device; the recording stays in the phone's gallery.
+Made for Dad, who is in his 60s: big buttons, one decision at a time, and nothing that ends in a dead end.
 
-There is a Windows app and an Android app, and they are the same program: `src/` runs under Bun on Windows, and under
-Node inside `android/` (`src/android/bun.ts` supplies the few Bun features it uses). The pages in `src/ui/` are shared too.
+- **Captions**: a video from the device or a YouTube link becomes a copy with captions in one of 24 languages. He drags
+  the caption where he wants it, and picks its size and colour. If speech is hard to hear, the sound is cleaned first.
+- **Bible**: English beside one of 14 Indian languages, for Zoom.
+- **Sharing**: any device shares its screen or mirrors another's, over Wi-Fi or a hotspot. A phone can also be the
+  camera, worked from the other device; the recording stays in the phone's gallery.
 
-It runs on the PC. The program file is still called VideoCaptions.exe so that older copies can update. The AI is Google Gemini's free tier. This Mac only hands out the app and its updates.
+The Windows app and the Android app are **the same program**. Change `src/` once and both get it.
 
-## First time
-1. Get a free key at https://aistudio.google.com and save it in `gemini-key.txt` in this folder.
-2. `bun install`, then `bun run release "First version"` (needs the Windows ffmpeg files in `assets/ffmpeg`, from the FFmpeg-Builds `win64-gpl-shared` zip).
-3. `bun run share`, and paste the line it prints into PowerShell on the PC.
+## Sending an update
+Double-click **`Send update.command`**, type what changed, and press Enter. It checks, tests, builds both apps, signs them
+and uploads them. Each installed copy looks for a newer version when it is opened and every 30 minutes, then shows
+"Update now". GitHub can take a few minutes to show a new version everywhere.
 
-## The NKJV
-Copyrighted, so it is not in this repo. Make a free, non-commercial key at https://api.bible, pick the NKJV as one of its Bibles,
-and add the key in Settings. Without it the app shows the KJV.
-The Indian Bibles are from eBible.org (CC BY-SA); `tools/build-bibles.py` made `assets/bibles`.
+By hand: `bun run check`, `bun run test`, `bun run release "What changed"`, `bun run publish`.
+To choose the number yourself: `bun run release "What changed" 1.2.0`. Then commit and push: the release changes `src/version.ts`.
 
-## Other files the build needs
-`assets/tools/yt-dlp.exe` and `assets/tools/qjs.exe` (quickjs-ng), from their GitHub releases. `android/build.sh` makes the Android app (it fetches the pinned parts in `android/parts.txt`; `TEST=1` makes one that can be looked into).
-Keep `.apk-key.jks`: a tablet app signed with a different key cannot replace the installed one.
+Install or repair on any Windows PC, in PowerShell (it keeps the keys already there):
 
-## Sending an update, from anywhere
-Double-click `Send update.command` and type what changed. It tests, builds, signs, and uploads to this
-repository's "app" release; every installed copy then shows "Update now". (By hand: `bun run release "…"`, `bun run publish`.)
-This repository is public. Keys are only ever kept on the computer that uses them; never commit one.
+    irm https://github.com/joshua-jacob/Vachanam/releases/download/app/install.ps1 | iex
 
-Install or repair from anywhere, in PowerShell: `irm https://github.com/joshua-jacob/Vachanam/releases/download/app/install.ps1 | iex`
-- It keeps the keys already on that PC, and on a new one the key is added in Settings.
-- To change a key, put `$env:VACHANAM_KEY='…';` or `$env:VACHANAM_BIBLE_KEY='…';` in front.
+Android: https://github.com/joshua-jacob/Vachanam/releases/download/app/Vachanam.apk
 
-`bun run share` does the same on the home Wi-Fi only, without GitHub.
+## Setting up another computer to build on
+A Mac with [Bun](https://bun.sh), Python 3, `ffmpeg` (for the tests), the GitHub CLI, and Android Studio with SDK
+platform 36 and build-tools 36.0.0.
 
-## Keep safe
-- `.signing-key.pem`: installed apps only accept updates signed with it. If it is lost, reinstall on the PC.
-- `.share-token`: part of the address. If it changes, installed apps stop finding updates.
-- A new Gemini key reaches the PC by running the install line again.
+1. Clone this repository and run `bun install`.
+2. **Copy the two signing files from the old computer or the backup** (see below). Without them nothing can be released.
+3. Sign in: `gh auth login --web`, as `joshua-jacob`. Publishing always uses that account, whichever one is active.
+4. Put the Windows programs in place. They are too big for the repository:
+   - `assets/ffmpeg/`: everything in `bin/` except `ffplay.exe`, plus `LICENSE.txt`, from the newest
+     `ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip` at https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases
+   - `assets/tools/yt-dlp.exe` from https://github.com/yt-dlp/yt-dlp/releases
+   - `assets/tools/qjs.exe`: `qjs-windows-x86_64.exe` from https://github.com/quickjs-ng/quickjs/releases
+5. The Android parts are fetched by the build itself, at the exact versions in `android/parts.txt`. If one has gone from
+   its site, copy `android/parts/` from the old computer, or choose a newer one and test it on a device.
+
+## Files that are not in the repository
+This repository is public. Never commit any of these; `.gitignore` covers them.
+
+| File | What it is | If it is lost |
+|---|---|---|
+| `.signing-key.pem` | Signs updates. Its public half is in `src/source.ts`. | Installed Windows and Android copies refuse every update. Make a new one, put its public half in `src/source.ts`, and everybody installs again by hand. |
+| `.apk-key.jks` | Signs the Android app. | Android refuses to replace the installed app; it must be uninstalled first, which loses its settings. |
+| `gemini-key.txt` | A Gemini key, for testing and `bun run share`. | Make another at https://aistudio.google.com/apikey |
+| `bible-key.txt` | An API.Bible key with the NKJV, if there is one. | Make another at https://api.bible |
+
+Keep a copy of the first two somewhere safe. People's own keys live only on their device, added in Settings.
+
+## How it fits together
+`src/main.ts` is a small web server on `127.0.0.1:47811`; the window is a page it serves. On Windows that is Edge without
+its toolbar. On Android it is a WebView, and Node runs the same server inside the app.
+
+| Where | What |
+|---|---|
+| `src/pipeline.ts` | Making a captioned video: sound, listen, translate, burn in. Every step is saved, so a stop loses little. |
+| `src/gemini.ts` | The AI calls, waiting out limits, and moving to another model when one is busy or used up. |
+| `src/sound.ts` | Deciding whether speech was heard properly, and the noise filters. |
+| `src/captions.ts` | Splitting into captions, and where and how they look. `src/ui/look.txt` draws the same thing on screen. |
+| `src/youtube.ts` | Downloads with yt-dlp, which keeps itself up to date. |
+| `src/bible.ts`, `src/books.ts` | Scripture search, the Bibles, and the NKJV. `tools/build-bibles.py` made `assets/bibles`. |
+| `src/share.ts` | Finding devices, pairing, and carrying the picture. Port 47812. |
+| `src/give.ts` | The laptop handing the Android app to a phone. Port 47813. |
+| `src/update.ts`, `release.ts`, `publish.ts` | Updates. |
+| `src/platform.ts` | Everything that differs between Windows, Android and a Mac used for development. |
+| `src/web.ts` | Internet access. On Windows it goes through Windows' own `curl.exe`. |
+| `src/ui/` | The pages. The `.txt` files are JavaScript, named so that they are packed as they are. |
+| `src/android/` | `bun.ts` gives Node the few Bun features used here; `native.ts` talks to the Java side. |
+| `android/` | The Java around it: window, gallery, notifications, screen and camera. |
+
+## Working on it
+- `bun run dev` opens the app on a Mac, with its data in `.dev-data/`.
+- `TEST=1 zsh android/build.sh` makes `android/build/Vachanam-test.apk`, which Chrome can look into at `chrome://inspect`.
+  Never publish that one.
+- `bun run test` uses a stand-in for the AI. It cannot show that the real AI, Windows or a real phone work.
+- If a new Bun feature is used in `src/`, add it to `src/android/bun.ts` too, or Android breaks while the tests pass.
+
+## Learned the hard way
+- **OneDrive**: Windows refuses to "make" a OneDrive folder that already exists. See `ensureFolder`.
+- **Dad's laptop and the internet**: Bun's own `fetch` did not get through there while `curl.exe` did. Use `web()`.
+- **Firewall**: Windows blocks incoming calls until somebody presses Allow, so a laptop must also be able to call out.
+- **The AI is often busy**: expect 503 and slow answers on the free tier. Never show them as a failure.
+- **Cleaning sound can make it worse**. Measure it, and keep the original unless the cleaned one scores better.
+- **One small model mixed Hindi letters into Malayalam**. `rightScript` refuses those lines.
+- **Android has no curl**, and its programs only run from the app's library folder, so they are named `lib….so`.
+- **The program is still called `VideoCaptions.exe`**, and the Android package `io.vachanam.tab`. Renaming either breaks updates.
+- **The Android app is 64-bit only.** Some cheaper tablets cannot run it.
+
+## Not tried on real devices when 1.1.0 was released
+Sharing a Windows screen, Bluetooth microphones, zoom and the light, real Wi-Fi and hotspots between devices, and the
+NKJV with a real key. Remove a line once it has been seen working.
 
 ## When something goes wrong
-The log is `%LOCALAPPDATA%\VideoCaptionsData\log.txt` on the PC.
+Ask for **Settings > Make a report for Joshua**. On Windows it puts a file on the desktop; on Android it opens WhatsApp
+and the like. It never contains a key. If the app will not open at all, on Windows:
 
-`bun run test` checks everything except the real AI.
+    irm https://github.com/joshua-jacob/Vachanam/releases/download/app/report.ps1 | iex
+
+The log itself is `%LOCALAPPDATA%\VideoCaptionsData\log.txt`.
+
+Licences of everything included are in `THIRD-PARTY.md`. The NKJV is copyrighted and must not be added to the repository.

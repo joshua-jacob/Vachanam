@@ -1,17 +1,16 @@
 /** bun run release "What changed"  -> builds the Windows app, signs it, puts it in dist/ for `bun run share`. */
-import { generateKeyPairSync, createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { chmod, cp, mkdir, readdir, rm } from "node:fs/promises";
+import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { ANDROID_APP, SOURCE } from "./src/source";
+import { ANDROID_APP, PUBLIC_KEY, SOURCE } from "./src/source";
 
 const root = import.meta.dir;
 const notes = process.argv[2] ?? "";
 const keyFile = join(root, ".signing-key.pem");
-if (!(await Bun.file(keyFile).exists())) {
-  await Bun.write(keyFile, generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }));
-  await chmod(keyFile, 0o600);
-}
+// Never make a new one here: every installed copy would refuse the update.
+if (!(await Bun.file(keyFile).exists())) throw new Error(".signing-key.pem is missing. Copy it from the old computer or the backup. See README.md.");
 const priv = createPrivateKey(await Bun.file(keyFile).text());
+if (createPublicKey(priv).export({ type: "spki", format: "pem" }).toString().trim() !== PUBLIC_KEY.trim()) throw new Error(".signing-key.pem is not the one installed copies trust. See README.md.");
 
 const versionFile = join(root, "src/version.ts");
 let version = /"([\d.]+)"/.exec(await Bun.file(versionFile).text())![1]!;
