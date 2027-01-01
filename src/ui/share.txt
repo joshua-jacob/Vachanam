@@ -1,0 +1,160 @@
+/** Two choices: show my screen on another device, or see another device's screen here. */
+const Share = (() => {
+  const box = document.getElementById("share");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const post = async (path, body) => { const r = await fetch("/api/share/" + path, { method: "POST", body: JSON.stringify(body || {}) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j; };
+  let S, on = false, view = "", T = null, typing = null, said = "", watching = null, capture = null;
+  const android = () => S.platform === "android";
+  const here = () => (android() ? "this device" : "this laptop");
+  const button = (cls, text, fn) => { const b = el("button", cls, text); b.onclick = async () => { b.disabled = true; said = ""; try { await fn(); } catch (e) { said = e instanceof TypeError ? "The app did not answer. Please try again." : e.message; } b.disabled = false; view = ""; await tick(); }; return b; };
+  function show(key, make) { if (view === key) return; view = key; box.replaceChildren(...make().filter(Boolean)); }
+
+  // ---- this laptop's screen, going out ----
+  async function record() {
+    let stream;
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }); } catch { throw new Error("Nothing is being shared yet. Press Share my screen again, choose Entire screen, then press Share."); }
+    const track = stream.getVideoTracks()[0], reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 2 }).readable.getReader();
+    let enc = null, w = 0, h = 0, key = true, out = [], sending = false, over = false;
+    const end = () => { if (over) return; over = true; capture = null; track.stop(); reader.cancel().catch(() => {}); if (enc && enc.state !== "closed") enc.close(); post("mode", { mode: null }).catch(() => {}); };
+    capture = end; track.onended = end;
+    async function send() {
+      if (sending) return; sending = true;
+      while (out.length && !over) {
+        const now = out; out = [];
+        try { const r = await (await fetch("/api/share/frames", { method: "POST", body: new Blob(now) })).json(); if (r.key) key = true; if (r.stop) end(); } catch { end(); }
+      }
+      sending = false;
+    }
+    function begin(width, height) {
+      w = width; h = height;
+      const k = Math.min(1, 1920 / Math.max(w, h)), W = Math.round((w * k) / 2) * 2, H = Math.round((h * k) / 2) * 2;
+      if (enc && enc.state !== "closed") enc.close();
+      enc = new VideoEncoder({
+        output(c) { const m = new Uint8Array(5 + c.byteLength); new DataView(m.buffer).setUint32(0, 1 + c.byteLength); m[4] = c.type === "key" ? 1 : 0; c.copyTo(m.subarray(5)); out.push(m); send(); },
+        error(e) { console.error("encoder", e); end(); },
+      });
+      enc.configure({ codec: "avc1.42E028", width: W, height: H, bitrate: 6e6, framerate: 30, latencyMode: "realtime", avc: { format: "annexb" } });
+      key = true;
+    }
+    await post("mode", { mode: "share" });
+    let last = null, at = 0;
+    const put = (f) => { if (f.displayWidth !== w || f.displayHeight !== h) begin(f.displayWidth, f.displayHeight); if (enc.encodeQueueSize > 4 || out.length > 30) return; const now = performance.now(); enc.encode(f, { keyFrame: key || now - at > 8000 }); if (key || now - at > 8000) at = now; key = false; };
+    // A still screen sends nothing new, so the last picture is sent again for somebody who has just arrived.
+    const still = setInterval(() => { if (over) return clearInterval(still); if (last && key) { const f = new VideoFrame(last, { timestamp: Math.round(performance.now() * 1000) }); put(f); f.close(); } else if (!out.length) { out.push(new Uint8Array([0, 0, 0, 1, 0])); send(); } }, 500);
+    (async () => { for (;;) { const { done, value } = await reader.read().catch(() => ({ done: true })); if (done || over) break; put(value); last?.close(); last = value; } last?.close(); last = null; end(); })();
+  }
+
+  // ---- the other screen, coming in ----
+  function codec(d) { for (let i = 0; i + 7 < d.length; i++) if (!d[i] && !d[i + 1] && d[i + 2] === 1 && (d[i + 3] & 31) === 7) return "avc1." + [d[i + 4], d[i + 5], d[i + 6]].map((x) => x.toString(16).padStart(2, "0")).join(""); return null; }
+  async function play(canvas) {
+    const ctl = new AbortController(); watching = ctl;
+    const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+    let decoder = null, kind = "", t = 0, wake = null, buf = new Uint8Array(0);
+    const fresh = () => new VideoDecoder({
+      output(f) { if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight; } ctx.drawImage(f, 0, 0); f.close(); canvas.dataset.frames = Number(canvas.dataset.frames || 0) + 1; },
+      error(e) { console.error("decoder", e); kind = ""; },
+    });
+    try {
+      wake = await navigator.wakeLock?.request("screen").catch(() => null);
+      const r = await fetch("/api/share/watch", { signal: ctl.signal });
+      if (!r.ok) throw new Error("watch " + r.status);
+      const reader = r.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const n = new Uint8Array(buf.length + value.length); n.set(buf); n.set(value, buf.length); buf = n;
+        let p = 0;
+        while (buf.length - p >= 5) {
+          const len = ((buf[p] << 24) | (buf[p + 1] << 16) | (buf[p + 2] << 8) | buf[p + 3]) >>> 0;
+          if (buf.length - p < 4 + len) break;
+          const key = buf[p + 4] & 1, data = buf.slice(p + 5, p + 4 + len); p += 4 + len;
+          if (!data.length) continue;
+          if (key) { const c = codec(data); if (c && (c !== kind || !decoder || decoder.state !== "configured")) { if (decoder && decoder.state !== "closed") decoder.close(); decoder = fresh(); decoder.configure({ codec: c, optimizeForLatency: true }); kind = c; } }
+          if (kind && decoder.state === "configured") decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: (t += 33333), data }));
+        }
+        buf = buf.slice(p);
+      }
+    } catch (e) { if (!ctl.signal.aborted) console.error(e); }
+    if (decoder && decoder.state !== "closed") decoder.close();
+    wake?.release(); if (watching === ctl) watching = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); view = "";
+  }
+
+  // ---- what he sees ----
+  const choices = () => {
+    const card = (title, text, label, fn) => { const c = el("div", "source"); const r = el("div", "row"); r.append(button("go", label, fn)); c.append(el("h2", "", title), el("p", "soft", text), r); return c; };
+    const two = el("div", "sources");
+    two.append(
+      card("Share", `Show the screen of ${here()} on another tablet, phone or laptop.`, "Share my screen", () => (android() ? post("mode", { mode: "share" }) : record())),
+      card("Mirror", `See the screen of another tablet, phone or laptop here, on ${here()}.`, "Mirror another screen", () => post("mode", { mode: "mirror" })));
+    return [el("h1", "", "Sharing"), said && el("p", "bad", said), two, el("p", "soft", "Both devices need the Vachanam app, and the same Wi-Fi. No Wi-Fi? Turn on the hotspot of one device and connect the other to it.")];
+  };
+  const stopBtn = (text) => button("", text, async () => { if (capture) capture(); watching?.abort(); await post("mode", { mode: null }); });
+  const finding = () => {
+    const share = T.mode === "share", panel = el("div", "panel"), other = share ? "Mirror another screen" : "Share my screen";
+    const near = T.near.filter((d) => !d.on);
+    if (typing && near.some((d) => d.id === typing)) {
+      const d = near.find((x) => x.id === typing), form = el("form", "row"), input = el("input"), go = el("button", "go", "Connect");
+      input.id = "code"; input.type = "text"; input.inputMode = "numeric"; input.maxLength = 4; input.autocomplete = "off"; input.setAttribute("aria-label", "Number on the other device");
+      go.disabled = true; input.oninput = () => { go.disabled = !/^\d{4}$/.test(input.value); };
+      const back = el("button", "", "Back"); back.type = "button"; back.onclick = () => { typing = null; said = ""; view = ""; tick(); };
+      form.append(input, go, back);
+      form.onsubmit = async (e) => { e.preventDefault(); go.disabled = true; said = ""; try { await post("pair", { id: d.id, code: input.value }); typing = null; } catch (x) { said = x instanceof TypeError ? "Please try again." : x.message; } view = ""; tick(); };
+      panel.append(el("h1", "", `Type the number showing on ${d.name}`), el("p", "", "It has 4 digits. You only do this once."), form); if (said) panel.append(el("p", "bad", said));
+      setTimeout(() => input.focus()); return [panel];
+    }
+    panel.append(el("h1", "", share ? "Ready to share. Now the other device" : "Ready to mirror. Now the other device"));
+    if (T.problem || said) panel.append(el("p", "bad", T.problem || said));
+    if (near.length) {
+      const list = el("div", "devices");
+      for (const d of near) {
+        const row = el("div", "device"), info = el("span"); info.append(el("b", "", `${d.kind === "laptop" ? "💻" : "📱"} ${d.name}`), el("span", "soft", d.old ? "needs the new app: see the Android app tab" : !d.mode ? `press ${other} on it` : d.paired ? "connecting…" : "ready"));
+        row.append(info); if (!d.old && !d.paired && d.mode) row.append(button("go", "Connect", async () => { typing = d.id; }));
+        list.append(row);
+      }
+      panel.append(list);
+    } else { const r = el("p", "loading"); r.append(el("span", "spin"), el("b", "", "Looking for the other device…")); panel.append(r); }
+    const steps = el("ol", "steps"); for (const t of ["Open Vachanam on the other device.", `Press Sharing, then ${other}.`, "It will appear here by itself. Keep both on the same Wi-Fi or hotspot."]) { const li = el("li"); li.append(el("span", "", t)); steps.append(li); }
+    const ask = el("div", "ask"); ask.append(el("span", "", "If the other device asks for a number, type this there:"), el("b", "", T.code));
+    panel.append(steps, ask, stopBtn("Stop")); return [panel];
+  };
+  const sharing = () => { const p = el("div", "panel"); p.append(el("h1", "", `✓ ${T.links.map((l) => l.name).join(" and ")} ${T.links.length > 1 ? "are" : "is"} showing your screen`), el("p", "", "Open anything you like. Everything on your screen can be seen there, including messages."), button("go", "Stop sharing", async () => { if (capture) capture(); await post("mode", { mode: null }); })); return [p]; };
+  const mirror = () => {
+    const s = el("div"); s.id = "screen"; const bar = el("div", "bar2"), full = el("button", "", "Full screen"), c = el("canvas"); c.width = 16; c.height = 9;
+    full.onclick = () => s.requestFullscreen(); const r = el("div", "row"); r.append(full, stopBtn("Stop")); bar.append(el("b", "", T.links[0].name), r); s.append(bar, c); play(c); return [s];
+  };
+  async function tick() {
+    const t = await fetch("/api/share/state").then((r) => r.json()).catch(() => null);
+    if (!t || !on) return;
+    T = t;
+    if (T.mode === "mirror" && T.links.length) { typing = null; if (!watching) view = ""; show("mirror" + T.links[0].id, mirror); }
+    else if (T.mode === "share" && T.links.length) { typing = null; show("sharing" + T.links.length, sharing); }
+    else if (T.mode) show("find" + JSON.stringify([T.mode, typing, typing ? said : [T.near, T.code, T.problem, said]]), finding);
+    else show("choose" + said, choices);
+  }
+  let timer;
+  return {
+    active(yes, state) { S = state; if (yes === on) return; on = yes; clearInterval(timer); if (yes) { view = ""; tick(); timer = setInterval(tick, 1000); } else { watching?.abort(); } },
+    get recording() { return !!capture; },
+  };
+})();
+
+/** The QR code that puts the app on a tablet or phone. */
+const Phone = (() => {
+  const box = document.getElementById("phone");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  let from = "web", timer, shown = "";
+  async function look() {
+    const g = await fetch("/api/phone?from=" + from).then((r) => r.json()).catch(() => null);
+    if (!g) return;
+    const key = JSON.stringify([from, g]); if (key === shown) return; shown = key;
+    const wrap = el("div", "panel two"), left = el("div"), qr = el("div", "qr"), steps = el("ol", "steps");
+    for (const t of ["On the tablet or phone, open the Camera and point it at the code.", "Press the link that appears. The app downloads.", "Open the download and press Install. If it warns about unknown apps, press Settings and allow it for this one time."]) { const li = el("li"); li.append(el("span", "", t)); steps.append(li); }
+    left.append(el("h1", "", "Put Vachanam on a tablet or phone"), el("p", "", "It does everything this app does: captions, the Bible, and sharing. It is for Android."), steps, el("p", "soft", "The captions need the free AI key there too. Open Settings in the app on the tablet and add it."));
+    const other = el("button", "", from === "web" ? "No internet there? Send it from this laptop" : "Use the internet instead"); other.onclick = () => { from = from === "web" ? "here" : "web"; shown = ""; qr.replaceChildren(el("span", "spin")); look(); };
+    if (g.percent !== undefined) { const t = el("div", "track"), f = el("div", "fill"); f.style.width = g.percent + "%"; t.append(f); qr.append(el("b", "", "Getting the app onto this laptop first…"), t); }
+    else if (g.error) qr.append(el("p", "bad", g.error));
+    else { const i = el("img"); i.src = "/api/phone/qr?at=" + encodeURIComponent(g.url); i.alt = "Code to scan with the camera"; qr.append(el("b", "", g.taken ? "✓ It has been fetched. Open it there and press Install." : "Scan this"), i, el("p", "path", g.url), el("p", "", from === "here" ? "Both must be on the same Wi-Fi. If Windows asks about the network, press Allow." : "")); }
+    qr.append(other); wrap.append(left, qr); box.replaceChildren(wrap);
+  }
+  return { active(yes) { clearInterval(timer); if (yes) { shown = ""; look(); timer = setInterval(look, 1500); } } };
+})();

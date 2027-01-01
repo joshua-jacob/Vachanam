@@ -9,7 +9,7 @@
 </head>
 <body>
 <header><button class="brand" id="homeBtn" aria-label="Vachanam, go to the home screen"><img src="/logo.svg" alt=""><b>Vachanam</b></button>
-<nav aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="tablet">Tablet</button><button id="setBtn">⚙ Settings</button></nav></header>
+<nav aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="share">Sharing</button><button data-tab="phone">Android app</button><button id="setBtn">⚙ Settings</button></nav></header>
 <div class="news off" id="offline" role="alert" hidden><p><b>There is no internet.</b> <span id="offText"></span></p><button id="wifiBtn">Connect to Wi-Fi</button></div>
 <div class="news" id="news" hidden><p id="newsText"></p><button id="updateBtn">Update now</button></div>
 <main id="main">
@@ -88,7 +88,9 @@
     </div>
   </section>
 
-  <section id="tablet" hidden></section>
+  <section id="share" hidden></section>
+
+  <section id="phone" hidden></section>
 </main>
 <dialog id="settings"><h1>Settings</h1><p><b>Finished videos are saved in this folder</b></p><p class="path" id="outPath"></p>
 <div class="row"><button id="openOut">Open folder</button><button id="changeOut">Change folder</button></div>
@@ -99,7 +101,7 @@
 <div class="row" style="justify-content:space-between;margin-top:34px"><span class="soft" id="ver"></span><button class="go" id="setClose">Close</button></div></dialog>
 <script src="/look.js"></script>
 <script src="/bible.js"></script>
-<script src="/tablet.js"></script>
+<script src="/share.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

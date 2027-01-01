@@ -28,7 +28,6 @@ await cp(join(root, "assets/ffmpeg"), join(files, "ffmpeg"), { recursive: true }
 await cp(join(root, "assets/fonts"), join(files, "fonts"), { recursive: true });
 await cp(join(root, "assets/bibles"), join(files, "bibles"), { recursive: true });
 await cp(join(root, "assets/tools"), join(files, "tools"), { recursive: true });
-await cp(join(root, "assets/vachanam-tab.apk"), join(files, "tablet/vachanam-tab.apk"));
 await cp(join(root, "assets/app.ico"), join(files, "app.ico"));
 // A new name, because Windows remembers the old picture for the old one.
 await cp(join(root, "assets/app.ico"), join(files, "vachanam.ico"));

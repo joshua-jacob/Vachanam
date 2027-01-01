@@ -7,19 +7,19 @@ import { LANGUAGES } from "./languages";
 import { tidyLook, type Look } from "./captions";
 import { BIBLE_LANGUAGES, makeBible } from "./bible";
 import { ensureFolder, howLong, makeCaptions, type Progress, type Result, type Tools } from "./pipeline";
-import { makeReport, onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
+import { deviceName, makeReport, onBattery, openFile, openFolder, openWifi, openWindow, pickFolder, pickVideo, renameShortcuts, reopenAfterRestart, showInFolder, stayAwake, videosFolder, WIN } from "./platform";
 import { makeGiver } from "./give";
-import { PUBLIC_KEY, SOURCE, TABLET_APP } from "./source";
+import { ANDROID_APP, PUBLIC_KEY, SOURCE } from "./source";
 import { findUpdate, installUpdate } from "./update";
 import qrcode from "qrcode-generator";
-import { makeTablet } from "./tablet";
+import { makeSharing } from "./share";
 import { aboutVideo, download, youtubeId } from "./youtube";
 import page from "./ui/index.html" with { type: "text" };
 import css from "./ui/style.css" with { type: "text" };
 import appJs from "./ui/app.txt" with { type: "text" };
 import lookJs from "./ui/look.txt" with { type: "text" };
 import bibleJs from "./ui/bible.txt" with { type: "text" };
-import tabletJs from "./ui/tablet.txt" with { type: "text" };
+import shareJs from "./ui/share.txt" with { type: "text" };
 import reportScript from "./report.ps1" with { type: "text" };
 import logo from "../assets/logo.svg" with { type: "text" };
 import { VERSION } from "./version";
@@ -80,8 +80,8 @@ const saveSettings = async () => {
 };
 
 const bible = makeBible({ dir: WIN ? join(ROOT, "bibles") : join(DEV, "bibles"), cache: join(DATA, "nkjv"), key: () => config.bibleKey });
-const giveApk = makeGiver(WIN ? join(ROOT, "tablet", "vachanam-tab.apk") : join(DEV, "vachanam-tab.apk"));
-const tablet = makeTablet(join(DATA, "tablet.json"), process.env.CAPTIONS_TABLET);
+const giveApk = makeGiver(join(DATA, "android"), process.env.CAPTIONS_SOURCE ?? SOURCE);
+const sharing = makeSharing({ file: join(DATA, "sharing.json"), name: deviceName(), kind: "laptop", fixed: process.env.CAPTIONS_SHARE?.split(","), port: Number(process.env.CAPTIONS_SHARE_PORT) || undefined });
 
 type Job = { file: string; link?: string; title: string; lang: string; look?: Look; cleanSound?: boolean; state: "working" | "done" | "failed"; progress: Omit<Progress, "step"> & { step: number }; result?: Result; error?: string; waiting?: string; since: number; stop: AbortController };
 let job: Job | null = null;
@@ -221,20 +221,25 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (path === "bible/books") return Response.json(await bible.books(q("lang")));
     if (path === "bible/find") return Response.json(await bible.find(q("q").slice(0, 200), q("lang")));
     if (path === "bible/chapter") return Response.json(await bible.chapter(q("book"), Number(q("chapter")), q("lang")));
-    if (path === "tablet/app") return Response.json({ ...(await giveApk()), web: `${SOURCE}/${TABLET_APP}` });
-    if (path === "devices") return Response.json(await tablet.devices());
-    if (path === "tablet") return Response.json(tablet.state());
-    if (path === "tablet/stream") return tablet.stream(req.signal);
-    if (path === "tablet/qr") {
-      const at = q("from") === "web" ? `${SOURCE}/${TABLET_APP}` : (await giveApk()).url;
-      if (!at) return new Response(null, { status: 404 });
+    if (path === "phone") return Response.json(q("from") === "here" ? await giveApk() : { url: `${SOURCE}/${ANDROID_APP}` });
+    if (path === "phone/qr") {
       const code = qrcode(0, "M");
-      code.addData(at);
+      code.addData(q("at").slice(0, 300));
       code.make();
       return new Response(code.createSvgTag({ cellSize: 6, margin: 12, scalable: true }), { headers: { "Content-Type": "image/svg+xml" } });
     }
-    if (path === "thumb") return new Response(await thumb(url.searchParams.get("path") ?? ""), { headers: { "Cache-Control": "max-age=86400" } });
+    if (path === "devices") return Response.json(await sharing.devices());
+    if (path === "share/state") return Response.json(await sharing.state());
+    if (path === "share/watch") {
+      const body = sharing.watch(req.signal);
+      return body ? new Response(body, { headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } }) : new Response(null, { status: 404 });
+    }
     return new Response(null, { status: 404 });
+  }
+  if (path === "share/frames") {
+    let now = { stop: true, key: false };
+    if (req.body) for await (const c of req.body) now = sharing.frames(c);
+    return Response.json(now);
   }
   if (path === "drop") {
     // A dropped file arrives without its location, so a copy is kept while we work on it.
@@ -300,15 +305,18 @@ async function api(req: Request, url: URL): Promise<Response> {
       return Response.json(state());
     }
     case "forget":
-      await tablet.forget(body.id ?? "");
-      return Response.json(await tablet.devices());
+      await sharing.forget(body.id ?? "");
+      return Response.json(await sharing.devices());
     case "report": {
       const file = await makeReport(reportScript as unknown as string);
       showInFolder(file);
       return Response.json({ file });
     }
-    case "pair":
-      await tablet.pair(body.code ?? "");
+    case "share/mode":
+      await sharing.setMode(body.mode === "share" || body.mode === "mirror" ? body.mode : null);
+      return Response.json({});
+    case "share/pair":
+      await sharing.pair(body.id ?? "", body.code ?? "");
       return Response.json({});
     case "start":
       void start({ file: body.path, link: body.link, title: body.name }, body.lang ?? "").catch((e) => console.error(e));
@@ -368,7 +376,7 @@ const ASSETS: Record<string, [string, string]> = {
   "/app.js": ["text/javascript", appJs as unknown as string],
   "/look.js": ["text/javascript", lookJs as unknown as string],
   "/bible.js": ["text/javascript", bibleJs as unknown as string],
-  "/tablet.js": ["text/javascript", tabletJs as unknown as string],
+  "/share.js": ["text/javascript", shareJs as unknown as string],
   "/logo.svg": ["image/svg+xml", logo as unknown as string],
 };
 
@@ -427,7 +435,7 @@ setInterval(checkUpdate, 30 * 60_000);
 
 // Close by ourselves once the window is gone and no video is being made.
 setInterval(() => {
-  if (job?.state !== "working" && !(updating && !updating.error) && Date.now() - seen > 30 * 60_000) process.exit(0);
+  if (job?.state !== "working" && !sharing.busy && !(updating && !updating.error) && Date.now() - seen > 30 * 60_000) process.exit(0);
 }, 30_000);
 
 // Tidy: old working files after two weeks, and what the last update replaced.

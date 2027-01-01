@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname, userInfo } from "node:os";
 import { join } from "node:path";
 
 export const WIN = process.platform === "win32";
@@ -118,4 +118,11 @@ export async function makeReport(script: string) {
   const file = await ps(script);
   if (!file.endsWith(".txt")) throw new Error(`Report failed: ${file.slice(0, 300)}`);
   return file;
+}
+
+/** What the other device calls this one: "Jacob's laptop" rather than DESKTOP-7F3K2Q. */
+export function deviceName() {
+  let who = "";
+  try { who = userInfo().username.split(/[ .@_]/)[0] ?? ""; } catch {}
+  return who ? `${who[0]!.toUpperCase()}${who.slice(1)}'s laptop` : hostname();
 }

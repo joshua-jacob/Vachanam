@@ -17,11 +17,11 @@ export const newer = (a: string, b: string) => {
 };
 
 /** Ask every place at once and take the newest. A place that does not answer is not an error. */
-export async function findUpdate(sources: string[], publicKey: string, current: string) {
+export async function findUpdate(sources: string[], publicKey: string, current: string, list = "latest.json") {
   const all = await Promise.all(
     [...new Set(sources)].map(async (source) => {
       try {
-        const res = await web(`${source}/latest.json`, { seconds: 15 });
+        const res = await web(`${source}/${list}`, { seconds: 15 });
         if (!res.ok) return null;
         const { manifest, signature } = (await res.json()) as { manifest: string; signature: string };
         if (!verify(null, Buffer.from(manifest), createPublicKey(publicKey), Buffer.from(signature, "base64"))) {

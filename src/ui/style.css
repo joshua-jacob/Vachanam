@@ -124,3 +124,7 @@ nav button.dot{position:relative}nav button.dot::after{content:"";position:absol
 input[type=range]{flex:1;min-width:80px;height:44px;accent-color:var(--go);cursor:pointer}
 .swatch{width:56px;min-width:56px;height:56px;padding:0!important;border:3px solid #8a90a3}.swatch[aria-pressed=true]{outline:4px solid var(--gold);outline-offset:2px}
 .tick{display:flex;gap:18px;align-items:flex-start;cursor:pointer;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:20px 24px}.tick input{width:34px;height:34px;flex:none;accent-color:var(--go)}
+.devices{display:grid;gap:12px;margin:18px 0}.device{display:flex;justify-content:space-between;align-items:center;gap:20px;border:3px solid var(--go);background:var(--pick);border-radius:14px;padding:16px 22px;min-height:84px}
+.device span span{display:block;font-size:19px}.device .go{font-size:24px;padding:10px 26px;min-height:60px}
+.ask{display:flex;flex-wrap:wrap;align-items:center;gap:22px;border-top:2px solid var(--line);padding:20px 0;margin-top:20px}.ask b{font-size:48px;letter-spacing:.18em;color:var(--go)}
+.panel>.loading{margin:18px 0}
