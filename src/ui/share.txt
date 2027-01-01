@@ -3,11 +3,11 @@ const Share = (() => {
   const box = document.getElementById("share");
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   const post = async (path, body) => { const r = await fetch("/api/share/" + path, { method: "POST", body: JSON.stringify(body || {}) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j; };
-  let S, on = false, view = "", T = null, typing = null, said = "", watching = null, capture = null, turn = 0, mirrorIt = false;
+  let S, film = false, on = false, view = "", T = null, typing = null, said = "", watching = null, capture = null, turn = 0, mirrorIt = false;
   const android = () => S.platform === "android";
   const clock = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
   const here = () => (android() ? "this device" : "this laptop");
-  const button = (cls, text, fn) => { const b = el("button", cls, text); b.onclick = async () => { b.disabled = true; said = ""; try { await fn(); } catch (e) { said = e instanceof TypeError ? "The app did not answer. Please try again." : e.message; } b.disabled = false; view = ""; await tick(); }; return b; };
+  const button = (cls, text, fn) => { const b = el("button", cls, text); b.onclick = async () => { if (b.disabled) return; b.disabled = true; b.classList.add("busy"); said = ""; try { await fn(); } catch (e) { said = e instanceof TypeError ? "The app did not answer. Please try again." : e.message; } b.disabled = false; b.classList.remove("busy"); view = ""; await tick(); }; return b; };
   function show(key, make) { if (view === key) return; view = key; box.replaceChildren(...make().filter(Boolean)); }
 
   // ---- this laptop's screen, going out ----
@@ -88,15 +88,19 @@ const Share = (() => {
   const choices = () => {
     const card = (title, text, label, fn) => { const c = el("div", "source"); const r = el("div", "row"); r.append(button("go", label, fn)); c.append(el("h2", "", title), el("p", "soft", text), r); return c; };
     const two = el("div", "sources");
+    if (film) {
+      if (android()) two.append(card("Film with this device", "Stand it up with its camera facing you. You press Record on the other device.", "Use as the camera", () => post("mode", { mode: "share", camera: true })));
+      two.append(card("Be the remote", `See what the phone's camera sees here on ${here()}, and press Record.`, "Control the camera", () => post("mode", { mode: "mirror" })));
+      return [el("h1", "", "Camera"), said && el("p", "bad", said), two, el("p", "soft", "You need two devices with Vachanam on the same Wi-Fi or hotspot: one films, the other is the remote. The video is saved in the gallery of the one that films.")];
+    }
     two.append(
       card("Share", `Show the screen of ${here()} on another tablet, phone or laptop.`, "Share my screen", () => (android() ? post("mode", { mode: "share" }) : record())),
-      card("Mirror", `See another device's screen, or a phone's camera, here on ${here()}.`, "Mirror another screen", () => post("mode", { mode: "mirror" })));
-    if (android()) two.append(card("Camera", "Stand this device up and let it film you. You see the picture and press Record on your other device.", "Use as a camera", () => post("mode", { mode: "share", camera: true })));
+      card("Mirror", `See the screen of another tablet, phone or laptop here on ${here()}.`, "Mirror another screen", () => post("mode", { mode: "mirror" })));
     return [el("h1", "", "Sharing"), said && el("p", "bad", said), two, el("p", "soft", "Both devices need the Vachanam app, and the same Wi-Fi. No Wi-Fi? Turn on the hotspot of one device and connect the other to it.")];
   };
   const stopBtn = (text) => button("", text, async () => { if (capture) capture(); watching?.abort(); await post("mode", { mode: null }); });
   const finding = () => {
-    const share = T.mode === "share", panel = el("div", "panel"), other = share ? "Mirror another screen" : "Share my screen";
+    const share = T.mode === "share", panel = el("div", "panel"), other = film ? (share ? "Control the camera" : "Use as the camera") : share ? "Mirror another screen" : "Share my screen";
     const near = T.near.filter((d) => !d.on);
     if (typing && near.some((d) => d.id === typing)) {
       const d = near.find((x) => x.id === typing), form = el("form", "row"), input = el("input"), go = el("button", "go", "Connect");
@@ -108,7 +112,7 @@ const Share = (() => {
       panel.append(el("h1", "", `Type the number showing on ${d.name}`), el("p", "", "It has 4 digits. You only do this once."), form); if (said) panel.append(el("p", "bad", said));
       setTimeout(() => input.focus()); return [panel];
     }
-    panel.append(el("h1", "", T.asCamera ? "This device is the camera. Now the other one" : share ? "Ready to share. Now the other device" : "Ready to mirror. Now the other device"));
+    panel.append(el("h1", "", T.asCamera ? "This device is the camera. Now the other one" : film ? "Ready. Now the phone that films" : share ? "Ready to share. Now the other device" : "Ready to mirror. Now the other device"));
     if (T.problem || said) panel.append(el("p", "bad", T.problem || said));
     if (near.length) {
       const list = el("div", "devices");
@@ -119,7 +123,7 @@ const Share = (() => {
       }
       panel.append(list);
     } else { const r = el("p", "loading"); r.append(el("span", "spin"), el("b", "", "Looking for the other device…")); panel.append(r); }
-    const steps = el("ol", "steps"); for (const t of ["Open Vachanam on the other device.", `Press Sharing, then ${other}.`, "It will appear here by itself. Keep both on the same Wi-Fi or hotspot."]) { const li = el("li"); li.append(el("span", "", t)); steps.append(li); }
+    const steps = el("ol", "steps"); for (const t of ["Open Vachanam on the other device.", `Press ${film ? "Camera" : "Sharing"}, then ${other}.`, "It will appear here by itself. Keep both on the same Wi-Fi or hotspot."]) { const li = el("li"); li.append(el("span", "", t)); steps.append(li); }
     const ask = el("div", "ask"); ask.append(el("span", "", "If the other device asks for a number, type this there:"), el("b", "", T.code));
     panel.append(steps, ask, stopBtn("Stop")); return [panel];
   };
@@ -170,7 +174,7 @@ const Share = (() => {
   }
   let timer;
   return {
-    active(yes, state) { S = state; if (yes === on) return; on = yes; clearInterval(timer); if (yes) { view = ""; tick(); timer = setInterval(tick, 1000); } else { watching?.abort(); } },
+    active(yes, state, camera) { S = state; if (film !== !!camera) { film = !!camera; typing = null; said = ""; if (!watching) view = ""; if (yes && on) tick(); } if (yes === on) return; on = yes; clearInterval(timer); if (yes) { view = ""; tick(); timer = setInterval(tick, 1000); } else { watching?.abort(); } },
     get recording() { return !!capture; },
   };
 })();

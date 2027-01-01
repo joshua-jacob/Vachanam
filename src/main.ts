@@ -98,6 +98,8 @@ let job: Job | null = null;
 let update: Awaited<ReturnType<typeof findUpdate>> = null;
 let updating: { percent: number; error?: string } | null = null;
 let seen = Date.now();
+/** A file or folder window is open. Never two, however often the button is pressed. */
+let dialog = false;
 let battery = false;
 
 /** Any answer from any of these means there is internet. One of them failing says nothing about the Wi-Fi. */
@@ -271,7 +273,9 @@ async function api(req: Request, url: URL): Promise<Response> {
   const body = (await req.json().catch(() => ({}))) as Record<string, string>;
   switch (path) {
     case "pick": {
-      const file = await pickVideo(settings.input);
+      if (dialog) return Response.json({});
+      dialog = true;
+      const file = await pickVideo(settings.input).finally(() => (dialog = false));
       if (file) {
         // Next time, start looking where he last found one.
         settings.input = dirname(file);
@@ -280,7 +284,9 @@ async function api(req: Request, url: URL): Promise<Response> {
       return Response.json(file ? { path: file, name: basename(file, extname(file)) } : {});
     }
     case "folder": {
-      const dir = await pickFolder(settings.output, "Where should finished videos go?");
+      if (dialog) return Response.json(state());
+      dialog = true;
+      const dir = await pickFolder(settings.output, "Where should finished videos go?").finally(() => (dialog = false));
       if (dir) {
         settings.output = dir;
         await saveSettings();
@@ -461,6 +467,9 @@ if ((last.file || last.link) && !job) {
   if (last.state === "working") void start({ file: last.link ? undefined : last.file, link: last.link && `https://youtu.be/${last.link}`, title: last.title, look: last.look, cleanSound: last.cleanSound }, last.lang).catch((e) => console.error(e));
   else job = { title: basename(last.file, extname(last.file)), ...last, progress: { step: 4, percent: 100, message: "" }, since: Date.now(), stop: new AbortController() };
 }
+
+// Have the Bible open already by the time he presses it.
+setTimeout(() => void bible.books(settings.bible ?? "ml").catch(() => {}), 2500);
 
 void checkUpdate();
 setInterval(checkUpdate, 30 * 60_000);

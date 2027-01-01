@@ -152,3 +152,45 @@ li{font-size:19px;padding:8px 0}.pct{font-size:36px}dialog{padding:22px}.path{fo
 @media(min-width:1001px){#screen:has(.remote){display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto 1fr;justify-items:center}#screen:has(.remote) .bar2{grid-column:1/-1}#screen:has(.remote) canvas,#screen:fullscreen:has(.remote) canvas{max-height:calc(100vh - 210px);max-width:100%;width:auto;height:auto;align-self:center}#screen:fullscreen:has(.remote) canvas{max-height:100vh;grid-row:1/-1}
 .remote{height:100%;align-content:center;border-radius:0 0 16px 0;gap:22px}.remote .row{flex-wrap:wrap}.remote .mic{flex-direction:column;width:100%}.remote select{max-width:100%;width:100%}}
 @media(max-width:1000px){nav button.dot::after{top:2px;right:2px;width:13px;height:13px}}
+#menuBtn{display:none}
+/* Phones, and a laptop window made narrow: one Menu button, and a list with room to press */
+@media(max-width:720px),(max-height:480px){
+header{flex-wrap:nowrap;justify-content:space-between}
+#menuBtn{display:block;position:relative;font-size:19px;min-height:50px;padding:8px 18px;border-color:var(--go);color:var(--go);white-space:nowrap}
+#menuBtn.dot::after{content:"";position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;background:var(--gold)}
+nav{display:none;position:absolute;left:0;right:0;top:100%;width:auto;flex-direction:column;gap:0;background:var(--card);border-bottom:3px solid var(--go);box-shadow:0 14px 30px #1b1d2a44;padding:6px 14px 14px}
+body.menu nav{display:flex}
+nav button{flex:none;width:100%;text-align:left;font-size:22px;min-height:62px;padding:12px 18px;border-radius:12px}
+nav button.dot::after{top:24px;right:18px}
+}
+.with{gap:10px;flex-wrap:nowrap}.with span{white-space:nowrap}
+@media(max-width:1000px){/* While he types, the keyboard needs the room that the bar at the bottom takes. */
+body:has(:is([type=search],[type=text],[type=password]):focus) :is(.bar,.bottom){display:none}}
+@media(max-width:620px){
+.finder{gap:10px}.with{flex:1;min-width:0}.with select{flex:1;min-width:0;min-height:54px;padding:0 10px}#booksBtn{padding:8px 12px}.with span{display:none}
+/* Two tidy rows: moving and letter size, then what is shown */
+.bottom .row{display:contents}.bottom{display:flex;gap:6px;justify-content:center}.bottom button{flex:1 1 auto;font-size:15px;padding:4px 8px;min-height:46px}
+#prevB,#nextB,#smaller,#bigger{order:1}#prevB,#nextB{flex-basis:30%}#smaller,#bigger{flex-basis:14%}#only,#whole,#full,#unfull{order:2;flex-basis:28%;white-space:nowrap}#unmark{order:3;flex-basis:100%}
+#screen:has(.remote) canvas{max-height:calc(100vh - 470px);min-height:200px}.remote{gap:8px}.remote .row{gap:8px}.remote button{padding:6px 14px;min-height:50px}.remote .rec{flex:1 1 60%;min-height:70px}.remote .mic{width:100%;flex-wrap:nowrap}.remote .mic span{font-size:16px}.remote select{flex:1;min-width:0;max-width:none;min-height:50px}.time{font-size:26px}.meter{flex:1;width:auto;min-width:70px}.note{min-height:0}
+.bar2 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar2 .row{flex-wrap:nowrap;gap:8px}.bar2 button{font-size:16px;padding:6px 12px;min-height:46px;white-space:nowrap}
+.device .go{width:100%}.ask{gap:8px}
+}
+/* A phone on its side: very little height, so nothing stays fixed but the picture */
+@media(max-height:480px){
+header{position:static;padding:4px 14px}.brand img{width:34px;height:34px}button.brand,#menuBtn{min-height:42px}nav{max-height:calc(100vh - 50px);overflow:auto}nav button{min-height:50px}
+main{padding-top:12px;padding-bottom:90px}.bar{flex-direction:row;padding:6px 14px}.bar .go{min-height:50px;font-size:20px;padding:6px 20px}.bottom{position:static}.pair.top{padding:8px 0 6px}
+#screen canvas{max-height:calc(100vh - 70px)}#screen:has(.remote){display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto 1fr;justify-items:center}#screen:has(.remote) .bar2{grid-column:1/-1;padding:4px 10px}#screen:has(.remote) canvas{max-height:calc(100vh - 70px);min-height:0;align-self:center}
+.remote{padding:8px;gap:8px;align-content:center}.remote .rec{min-height:58px;min-width:140px;font-size:22px}.remote .mic span{display:none}.remote button,.remote select{min-height:44px;font-size:16px}.note{min-height:0;font-size:15px}
+#screenBox{max-height:80vh}
+}
+button,select,input,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:not(:disabled):active{transform:scale(.97);filter:brightness(.92)}button.verse:active{transform:none}
+button.busy{pointer-events:none;position:relative;color:transparent!important}button.busy>*{visibility:hidden}
+button.busy::before{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:4px solid #8a90a3;border-top-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
+button.go.busy::before{border-color:#fff;border-top-color:transparent}
+.remote{grid-template-columns:minmax(0,1fr);min-width:0;box-sizing:border-box}.remote .row{min-width:0}
+@media(max-width:620px){.remote .rec{flex:1 1 150px;min-width:0}.remote .time{flex:none}.remote .meter{flex:1 1 100%}.remote .mic{min-width:0}.remote .mic select{width:auto;text-overflow:ellipsis}.remote .mic span{flex:none}
+#screen{width:100%;min-width:0;overflow:hidden}.bottom #full{flex-basis:28%}.bottom #only,.bottom #whole,.bottom #full{font-size:14px;padding:4px 6px}}
+.source{min-width:0}.source .row{min-width:0;max-width:100%}
+@media(max-width:620px){.langs{grid-template-columns:repeat(3,minmax(0,1fr))}.lang b{font-size:clamp(16px,5vw,21px);white-space:nowrap}.sources{grid-template-columns:minmax(0,1fr)}.source button.go{white-space:normal;max-width:100%}.bottom #only,.bottom #whole,.bottom #full{padding:4px 2px;flex-basis:26%}}
+@media(max-width:345px){.langs{grid-template-columns:repeat(2,minmax(0,1fr))}.source{padding:16px}}

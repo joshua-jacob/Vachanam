@@ -9,7 +9,8 @@
 </head>
 <body>
 <header><button class="brand" id="homeBtn" aria-label="Vachanam, go to the home screen"><img src="/logo.svg" alt=""><b>Vachanam</b></button>
-<nav aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="share">Sharing</button><button data-tab="phone">Android app</button><button id="setBtn">⚙ Settings</button></nav></header>
+<button id="menuBtn" aria-expanded="false" aria-controls="nav"><span aria-hidden="true">☰</span> Menu</button>
+<nav id="nav" aria-label="Main"><button data-tab="captions">Captions</button><button data-tab="bible">Bible</button><button data-tab="camera">Camera</button><button data-tab="share">Sharing</button><button data-tab="phone">Android app</button><button id="setBtn">⚙ Settings</button></nav></header>
 <div class="news off" id="offline" role="alert" hidden><p><b>There is no internet.</b> <span id="offText"></span></p><button id="wifiBtn">Connect to Wi-Fi</button></div>
 <div class="news" id="news" hidden><p id="newsText"></p><button id="updateBtn">Update now</button></div>
 <main id="main">
@@ -25,7 +26,7 @@
     </div>
     <div class="chosen" id="chosen" hidden><img id="cPic" alt=""><b id="cName"></b><button id="otherBtn">Choose a different video</button></div>
     <h1>2. Choose the language for the captions</h1>
-    <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search for a language, for example Malayalam" aria-label="Search for a language">
+    <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search, for example Malayalam" aria-label="Search for a language">
     <div class="langs" id="langs"></div>
     <div id="noLang" hidden><p>No language matches that. Check the spelling, or see them all.</p><button id="allBtn">Show all languages</button></div>
     <h1>3. Choose how the captions look</h1>
@@ -72,7 +73,7 @@
     <div class="finder">
       <div class="box"><input id="ref" type="search" autocomplete="off" spellcheck="false" placeholder="Type a scripture, for example John 1:14" aria-label="Find a scripture" role="combobox" aria-expanded="false" aria-controls="hits"><div class="hits" id="hits" role="listbox" hidden></div></div>
       <button id="booksBtn">All books</button>
-      <label class="row" style="gap:10px;flex-wrap:nowrap">English and <select id="bLang"></select></label>
+      <label class="row with"><span>English and</span><select id="bLang"></select></label>
     </div>
     <div class="help" id="help"></div>
     <p id="bNote" class="tip" hidden></p>
@@ -82,7 +83,7 @@
       <p class="cite" id="cite"></p>
       <div class="bottom">
         <span class="row"><button id="prevB">◀ Before</button><button id="nextB">Next ▶</button></span>
-        <span class="row notfull"><button id="only">Only these verses</button><button id="whole">Whole chapter</button></span>
+        <span class="row notfull"><button id="only">These verses</button><button id="whole">Whole chapter</button></span>
         <span class="row"><button id="unmark" hidden>Clear highlights</button><button id="smaller" aria-label="Smaller letters">A−</button><button id="bigger" aria-label="Bigger letters">A+</button><button id="full" class="notfull">Full screen</button><button id="unfull" class="onlyfull">Close full screen</button></span>
       </div>
     </div>

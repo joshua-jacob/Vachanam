@@ -146,6 +146,7 @@ const Bible = (() => {
       $("bLang").replaceChildren(...S.bibles.map((l) => { const o = el("option", "", `${l.name}  ${l.native}`); o.value = l.code; return o; }));
       $("bLang").value = lang;
       $("help").replaceChildren(el("span", "soft", "You can type:"), ...HELP.map(([t, h]) => { const b = el("button"); b.append(el("b", "", t), h); b.onclick = async () => { $("ref").value = t; $("ref").focus(); await look(); if (hits[0]) go(hits[0]); }; return b; }));
+      const load = el("p", "loading"); load.append(el("span", "spin"), el("b", "", "Opening the Bible…")); $("picker").replaceChildren(load);
       try { books = await get("books", { lang }); } catch { ready = false; return say("The Bible could not be opened. Please press Bible again."); }
       const last = kept("at", null);
       if (last) go(last); else choose();

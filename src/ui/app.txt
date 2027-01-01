@@ -8,11 +8,24 @@ const post = async (path, body) => {
   if (j.error) throw new Error(j.error);
   return j;
 };
-/** Run a click; whatever goes wrong is said in the bar at the bottom. */
+/**
+ * Run a click. The button shows at once that it has been pressed, and pressing it again does nothing until it has
+ * finished: a Windows file picker takes a second or two to open, and two presses used to open two.
+ */
+const pressed = new Set();
 const on = (el, fn) => el.addEventListener("click", async () => {
-  note = "";
-  try { await fn(); } catch (e) { note = e instanceof TypeError ? "The app did not answer. Please try again." : e.message; }
-  await tick();
+  if (pressed.has(el)) return;
+  pressed.add(el); note = "";
+  const slow = setTimeout(() => el.classList.add("busy"), 120);
+  try {
+    const wait = fn();
+    // What he sees changes now; the engine is asked afterwards.
+    if (S) draw();
+    await wait;
+  } catch (e) { note = e instanceof TypeError ? "The app did not answer. Please try again." : e.message; }
+  clearTimeout(slow); el.classList.remove("busy"); pressed.delete(el);
+  if (S) draw();
+  tick();
 });
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
@@ -41,13 +54,14 @@ function choose(x) {
 }
 const isLink = (t) => /(youtube\.com|youtu\.be)\//i.test(t);
 async function useLink(text) {
+  if (copying) return;
   if (!text.trim()) throw new Error("There is nothing to paste yet. In YouTube press Share, then Copy link.");
   copying = "Getting the video from YouTube. Please wait…"; note = ""; draw();
   try { choose(await post("link", { link: text })); } finally { copying = ""; }
 }
 function draw() {
   const j = S.job, up = S.updating && !S.updating.error;
-  const show = up ? "updating" : tab !== "captions" ? tab : j ? (j.state === "working" ? "working" : j.state) : "home";
+  const show = up ? "updating" : tab === "camera" ? "share" : tab !== "captions" ? tab : j ? (j.state === "working" ? "working" : j.state) : "home";
   for (const id of ["gone", "home", "working", "done", "failed", "updating", "bible", "share", "phone"]) $(id).hidden = id !== show;
   for (const b of document.querySelectorAll("[data-tab]")) b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   document.querySelector("[data-tab=captions]").textContent = j && j.state === "working" && tab !== "captions" ? `Captions ${Math.floor(j.progress.percent)}%` : "Captions";
@@ -55,7 +69,7 @@ function draw() {
   $("main").style.maxWidth = tab === "captions" ? "" : "none"; $("main").style.paddingBottom = tab === "captions" ? "" : "20px";
   $("news").hidden = !((S.update || S.updating?.error) && ["home", "done", "failed", "bible"].includes(show) && !document.fullscreenElement);
   $("newsText").textContent = S.updating?.error || (S.update ? "A new version of this app is ready. " + S.update.notes : "");
-  $("setBtn").classList.toggle("dot", !!S.update);
+  for (const id of ["setBtn", "menuBtn"]) $(id).classList.toggle("dot", !!S.update);
   if (!checking) $("updSaid").textContent = S.update ? `Version ${S.update.version} is ready.` : checked ? "✓ You have the newest version." : "";
   $("updCheck").textContent = S.update ? "Update now" : "Check for a new version"; $("updCheck").disabled = checking;
   $("outPath").textContent = S.settings.output; $("ver").textContent = "Version " + S.version;
@@ -108,7 +122,12 @@ $("search").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && list.length === 1) { lang = list[0].code; langButtons(); draw(); }
 });
 on($("allBtn"), () => { $("search").value = ""; langButtons(); });
-function openTab(name) { tab = name; scrollTo(0, 0); if (tab === "bible") Bible.open(S); Share.active(tab === "share", S); Phone.active(tab === "phone"); }
+/** On a phone the buttons at the top fold away behind Menu. */
+function menu(open) { document.body.classList.toggle("menu", open); $("menuBtn").setAttribute("aria-expanded", String(open)); $("menuBtn").lastChild.textContent = open ? " Close" : " Menu"; $("menuBtn").firstChild.textContent = open ? "✕" : "☰"; }
+$("menuBtn").addEventListener("click", () => menu(!document.body.classList.contains("menu")));
+addEventListener("click", (e) => { if (!e.target.closest("header")) menu(false); });
+$("setBtn").addEventListener("click", () => menu(false));
+function openTab(name) { menu(false); tab = name; scrollTo(0, 0); if (tab === "bible") Bible.open(S); Share.active(tab === "share" || tab === "camera", S, tab === "camera"); Phone.active(tab === "phone"); }
 for (const b of document.querySelectorAll("[data-tab]")) on(b, () => openTab(b.dataset.tab));
 // The logo always goes home. A finished video is put away; one still being made keeps showing its progress.
 on($("homeBtn"), async () => { openTab("captions"); if (S.job && S.job.state !== "working") { await post("clear"); choose(null); } });
@@ -172,7 +191,10 @@ addEventListener("paste", (e) => {
 });
 on($("wifiBtn"), () => post("wifi"));
 for (const b of document.querySelectorAll("[data-new]")) on(b, async () => { await post("clear"); choose(null); $("search").value = ""; langButtons(); scrollTo(0, 0); });
-on($("findBtn"), async () => { if (S.platform === "android") copying = "Bringing in your video…"; draw(); try { const f = await post("pick"); if (f.path) choose(f); } finally { copying = ""; } });
+on($("findBtn"), async () => {
+  const wait = setTimeout(() => { copying = S.platform === "android" ? "Bringing in your video…" : "Choose your video in the window that opens…"; draw(); }, 150);
+  try { const f = await post("pick"); if (f.path) choose(f); } finally { clearTimeout(wait); copying = ""; }
+});
 on($("goBtn"), async () => { await post("start", { path: chosen.path, link: chosen.link, name: chosen.name, lang }); scrollTo(0, 0); });
 on($("againBtn"), () => post("start", { path: S.job.link ? "" : S.job.file, link: S.job.link, name: S.job.name, lang: S.job.lang }));
 on($("watchBtn"), () => post("watch")); on($("revealBtn"), () => post("reveal"));
@@ -196,5 +218,5 @@ addEventListener("drop", async (e) => {
 });
 /** Android: a link sent here from YouTube, and the Back button. */
 window.fromOutside = async (text) => { while (!S) await new Promise((ok) => setTimeout(ok, 200)); openTab("captions"); if (S.job && S.job.state === "working") return; if (S.job) await post("clear"); $("link").value = text; $("pasteBtn").click(); };
-window.goBack = () => { if ($("settings").open) { $("settings").close(); return true; } if (tab !== "captions") { openTab("captions"); draw(); return true; } return false; };
+window.goBack = () => { if (document.body.classList.contains("menu")) { menu(false); return true; } if ($("settings").open) { $("settings").close(); return true; } if (tab !== "captions") { openTab("captions"); draw(); return true; } return false; };
 tick(); setInterval(tick, 1000);
