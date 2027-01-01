@@ -149,3 +149,6 @@ li{font-size:19px;padding:8px 0}.pct{font-size:36px}dialog{padding:22px}.path{fo
 .help button{font-size:15px;padding:6px 10px}.help b{font-size:17px}.books{grid-template-columns:repeat(2,1fr)}.nums{grid-template-columns:repeat(5,1fr)}
 #screen canvas{max-height:calc(100vh - 260px)}.bar2{padding:10px}.remote{padding:12px}.remote .rec{min-width:180px;min-height:72px;font-size:24px}
 }
+@media(min-width:1001px){#screen:has(.remote){display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto 1fr;justify-items:center}#screen:has(.remote) .bar2{grid-column:1/-1}#screen:has(.remote) canvas,#screen:fullscreen:has(.remote) canvas{max-height:calc(100vh - 210px);max-width:100%;width:auto;height:auto;align-self:center}#screen:fullscreen:has(.remote) canvas{max-height:100vh;grid-row:1/-1}
+.remote{height:100%;align-content:center;border-radius:0 0 16px 0;gap:22px}.remote .row{flex-wrap:wrap}.remote .mic{flex-direction:column;width:100%}.remote select{max-width:100%;width:100%}}
+@media(max-width:1000px){nav button.dot::after{top:2px;right:2px;width:13px;height:13px}}

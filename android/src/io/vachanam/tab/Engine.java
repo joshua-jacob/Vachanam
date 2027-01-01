@@ -66,6 +66,9 @@ final class Engine {
         e.put("VACHANAM_OUT", new File(app.getFilesDir(), "out").getPath()); e.put("CAPTIONS_DATA", new File(app.getFilesDir(), "data").getPath());
         String name = Build.VERSION.SDK_INT >= 25 ? Settings.Global.getString(app.getContentResolver(), Settings.Global.DEVICE_NAME) : null;
         e.put("VACHANAM_NAME", name == null || name.isEmpty() ? Build.MODEL : name);
+        // Only in a test copy: updates from somewhere else than the real place.
+        File test = new File(app.getFilesDir(), "source.txt");
+        if ((app.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && test.exists()) e.put("CAPTIONS_SOURCE", read(test).trim());
         p.directory(app.getFilesDir());
         Process run = p.start();
         in = run.getOutputStream();

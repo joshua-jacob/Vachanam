@@ -15,7 +15,8 @@ const priv = createPrivateKey(await Bun.file(keyFile).text());
 
 const versionFile = join(root, "src/version.ts");
 let version = /"([\d.]+)"/.exec(await Bun.file(versionFile).text())![1]!;
-if (await Bun.file(join(root, "dist/latest.json")).exists()) {
+if (process.argv[3]) await Bun.write(versionFile, `export const VERSION = "${(version = process.argv[3])}";\n`);
+else if (await Bun.file(join(root, "dist/latest.json")).exists()) {
   const [a, b, c] = version.split(".").map(Number);
   version = `${a}.${b}.${c! + 1}`;
   await Bun.write(versionFile, `export const VERSION = "${version}";\n`);

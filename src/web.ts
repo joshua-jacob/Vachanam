@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { appendFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -47,6 +47,31 @@ export async function viaCurl(url: string, o: Init): Promise<Response> {
   }
 }
 
+/** The same for Android, which has no curl. Gives the reason it stopped, or nothing when the server said it was all there. */
+export async function plainDownload(url: string, file: string, from: number): Promise<string> {
+  const stop = new AbortController();
+  let t = setTimeout(() => stop.abort(), 30_000);
+  try {
+    const r = await fetch(url, { headers: from ? { Range: `bytes=${from}-` } : {}, signal: stop.signal });
+    if (r.status >= 400 && r.status < 500 && r.status !== 416) return `not there: ${r.status}`;
+    if (!r.ok || !r.body) return String(r.status);
+    // A server that ignores "from here on" starts again from the beginning.
+    if (from && r.status !== 206) await rm(file, { force: true });
+    const body = r.body.getReader();
+    for (;;) {
+      const { done, value } = await body.read();
+      if (done) return "";
+      clearTimeout(t);
+      t = setTimeout(() => stop.abort(), 30_000);
+      await appendFile(file, value);
+    }
+  } catch (e) {
+    return String(e);
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 /** A large file, straight to disk. A broken connection is picked up again from where it stopped. */
 export async function downloadTo(url: string, file: string, size: number, onBytes: (n: number) => void) {
   const have = () => Bun.file(file).size;
@@ -56,6 +81,13 @@ export async function downloadTo(url: string, file: string, size: number, onByte
     let err = "";
     for (let i = 0; i < 30 && have() < size; i++) {
       const before = have();
+      if (process.env.VACHANAM_ANDROID) {
+        err = await plainDownload(url, file, before);
+        if (err.startsWith("not there")) break;
+        if (have() > before) i = 0;
+        if (have() < size) await Bun.sleep(3000);
+        continue;
+      }
       const p = Bun.spawn(
         // Give up on a line that has gone silent, not on one that is merely slow.
         [CURL, "-q", "-sSfL", "--proto", "=http,https", "--proto-redir", "=https", "--connect-timeout", "20", "--speed-limit", "200", "--speed-time", "30", "-C", "-",

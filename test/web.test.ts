@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { viaCurl } from "../src/web";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { downloadTo, viaCurl } from "../src/web";
 
 test("the Windows web path behaves like fetch", async () => {
   const s = Bun.serve({ port: 0, async fetch(r) {
@@ -22,3 +25,26 @@ test("the Windows web path behaves like fetch", async () => {
   expect(await viaCurl(`${at}/slow`, { seconds: 9, signal: stop.signal }).catch((e) => e.name)).toBe("AbortError");
   s.stop(true);
 });
+
+for (const android of [false, true])
+  test(`a large download carries on after a break${android ? ", on Android" : ""}`, async () => {
+    const data = crypto.getRandomValues(new Uint8Array(60_000)), file = join(tmpdir(), `dl-${crypto.randomUUID()}`);
+    let n = 0;
+    const s = Bun.serve({ port: 0, fetch(r) {
+      if (!r.url.endsWith("/x")) return new Response(null, { status: 404 });
+      const from = Number(/bytes=(\d+)-/.exec(r.headers.get("range") ?? "")?.[1] ?? 0);
+      if (!n++) return new Response(data.slice(0, 25_000));
+      return new Response(data.slice(from), { status: from ? 206 : 200, headers: from ? { "Content-Range": `bytes ${from}-59999/60000` } : {} });
+    } });
+    if (android) process.env.VACHANAM_ANDROID = "1";
+    try {
+      await downloadTo(`http://127.0.0.1:${s.port}/x`, file, data.length, () => {});
+      expect(new Uint8Array(await Bun.file(file).arrayBuffer())).toEqual(data);
+      expect(n).toBe(2);
+      await expect(downloadTo(`http://127.0.0.1:${s.port}/gone`, file + "2", 5, () => {})).rejects.toThrow("Download failed");
+    } finally {
+      delete process.env.VACHANAM_ANDROID;
+      s.stop(true);
+      await rm(file, { force: true });
+    }
+  }, 20_000);
