@@ -313,7 +313,7 @@ public final class CameraService extends Service {
         if (tilt != null) tilt.disable();
         ShareService.wholePicture = null;
         if (sender != null) sender.over = true;
-        if (work != null) work.post(() -> { finish(); Thread k = keeping; for (int i = 0; i < 250 && tail != null; i++) SystemClock.sleep(40); if (camera != null) camera.close(); endBest(); endLive(); if (k != null) try { k.join(60_000); } catch (InterruptedException ignored) { } codecs.quitSafely(); worker.quitSafely(); main.post(() -> { if (awake != null && awake.isHeld()) awake.release(); }); });
+        if (work != null) work.post(() -> { finish(); Thread k = keeping; for (int i = 0; i < 700 && tail != null; i++) SystemClock.sleep(40); if (camera != null) camera.close(); endBest(); endLive(); if (k != null) try { k.join(60_000); } catch (InterruptedException ignored) { } codecs.quitSafely(); worker.quitSafely(); main.post(() -> { if (awake != null && awake.isHeld()) awake.release(); }); });
         else if (awake != null && awake.isHeld()) awake.release();
         super.onDestroy();
     }

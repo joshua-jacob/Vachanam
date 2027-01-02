@@ -73,8 +73,9 @@ final class Film {
     int loud() { int l = loud; loud = 0; return l; }
 
     void catchUp() {
-        // Let the encoder catch up: a slow phone can be seconds behind what was filmed.
-        for (long t = System.nanoTime(); !caughtUp && System.nanoTime() - lastCame < 900_000_000L && System.nanoTime() - t < 8_000_000_000L; ) try { Thread.sleep(40); } catch (InterruptedException e) { break; }
+        // Let the encoder catch up: a slow phone can be seconds behind what was filmed, most of all in its first
+        // recording. The camera is still feeding it, so it does get there; these limits are for one that has died.
+        for (long t = System.nanoTime(); !caughtUp && System.nanoTime() - lastCame < 5_000_000_000L && System.nanoTime() - t < 25_000_000_000L; ) try { Thread.sleep(40); } catch (InterruptedException e) { break; }
     }
 
     /** True when there is a playable video in the file. */
