@@ -129,7 +129,7 @@ const Share = (() => {
   };
   const filming = () => {
     const p = el("div", "panel"), c = T.camera || {};
-    p.append(...[el("h1", "", c.recording ? `● Recording  ${clock(c.seconds)}` : "✓ This is the camera now"), el("p", "", `${T.links.map((l) => l.name).join(" and ")} can see the picture and press Record. Stand this device up and leave it there. You can turn its screen off.`), c.saved && el("p", "calm", "Saved in this device's gallery."), c.problem && el("p", "bad", c.problem), stopBtn(c.recording ? "Stop and save" : "Stop being the camera")].filter(Boolean));
+    p.append(...[el("h1", "", c.recording ? `● Recording  ${clock(c.seconds)}` : c.saving ? "Saving the video…" : "✓ This is the camera now"), el("p", "", T.links.length ? `${T.links.map((l) => l.name).join(" and ")} can see the picture and press Record. Stand this device up and leave it there.` : "The other device has gone, but this one is still recording. It will connect again by itself, or press Stop and save here."), c.saved && el("p", "calm", "Saved in this device's gallery."), c.problem && el("p", "bad", c.problem), stopBtn(c.recording ? "Stop and save" : "Stop being the camera")].filter(Boolean));
     return [p];
   };
   const sharing = () => { const p = el("div", "panel"); p.append(el("h1", "", `✓ ${T.links.map((l) => l.name).join(" and ")} ${T.links.length > 1 ? "are" : "is"} showing your screen`), el("p", "", "Open anything you like. Everything on your screen can be seen there, including messages."), button("go", "Stop sharing", async () => { if (capture) capture(); await post("mode", { mode: null }); })); return [p]; };
@@ -146,12 +146,12 @@ const Share = (() => {
     const tell = async (what, value) => { asked = Date.now(); try { const r = await fetch("/api/share/camera", { method: "POST", body: JSON.stringify({ do: what, value }) }).then((r) => r.json()); if (r.error) note.textContent = r.error; } catch { note.textContent = "The app did not answer. Please press it again."; } setTimeout(ask, 350); };
     const draw = () => {
       if (!c) { rec.disabled = true; return; }
-      rec.disabled = Date.now() - asked < 900; rec.className = "rec" + (c.recording ? " on" : ""); rec.textContent = c.recording ? "Stop" : "Record"; rec.setAttribute("aria-label", c.recording ? "Stop recording" : "Start recording");
+      rec.disabled = c.saving || Date.now() - asked < 900; rec.className = "rec" + (c.recording ? " on" : ""); rec.textContent = c.recording ? "Stop" : c.saving ? "Saving…" : "Record"; rec.setAttribute("aria-label", c.recording ? "Stop recording" : "Start recording");
       time.textContent = c.recording ? "● " + clock(c.seconds) : ""; lev.style.width = (c.recording ? c.level : 0) + "%"; meter.hidden = !c.recording;
       const key = JSON.stringify(c.mics); if (key !== mics) { mics = key; mic.replaceChildren(...c.mics.map((m) => { const o = el("option", "", m.name); o.value = m.id; return o; })); }
       if (document.activeElement !== mic) mic.value = c.mic; mic.disabled = flip.disabled = c.recording;
       zoom.textContent = c.zoom.toFixed(1) + "×"; out.disabled = c.zoom <= 1; more.disabled = c.zoom >= c.maxZoom; light.hidden = !c.hasLight; light.classList.toggle("on", c.light);
-      note.textContent = c.problem || (c.recording ? "" : c.saved ? `✓ Saved in the gallery of ${name}` : "");
+      note.textContent = c.problem || (c.recording || c.saving ? "" : c.saved ? `✓ Saved in the gallery of ${name}` : "");
     };
     const ask = async () => { const r = await fetch("/api/share/camera", { method: "POST", body: "{}" }).then((r) => r.json()).catch(() => null); if (r && r.mics) { c = r; turn = r.turn; mirrorIt = r.front; draw(); } };
     rec.onclick = () => { rec.disabled = true; tell(c.recording ? "stop" : "record"); };
@@ -167,7 +167,7 @@ const Share = (() => {
     if (!t || !on) return;
     T = t;
     if (T.mode === "mirror" && T.links.length) { typing = null; if (!watching) view = ""; show("mirror" + T.links[0].id + T.links[0].camera, mirror); }
-    else if (T.mode === "share" && T.asCamera && T.links.length) { typing = null; show("filming" + JSON.stringify([T.links, T.camera && [T.camera.seconds, T.camera.recording, T.camera.saved, T.camera.problem]]), filming); }
+    else if (T.mode === "share" && T.asCamera && (T.links.length || (T.camera && (T.camera.recording || T.camera.saving)))) { typing = null; show("filming" + JSON.stringify([T.links, T.camera && [T.camera.seconds, T.camera.recording, T.camera.saved, T.camera.saving, T.camera.problem]]), filming); }
     else if (T.mode === "share" && T.links.length) { typing = null; show("sharing" + T.links.length, sharing); }
     else if (T.mode) show("find" + JSON.stringify([T.mode, typing, typing ? said : [T.near, T.code, T.problem, said]]), finding);
     else show("choose" + said, choices);

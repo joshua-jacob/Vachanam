@@ -14,6 +14,7 @@ if (process.env.VACHANAM_ANDROID)
       const j = JSON.parse(l);
       if (j.id) waiting.get(j.id)?.(j.value), waiting.delete(j.id);
       else if (j.event === "camera") heard.camera?.(j.value);
+      else if (j.event === "log") console.log("Android:", j.value);
       else if (j.event === "capture") heard.capture?.(!!j.value);
     } catch (e) {
       console.error("native", e);

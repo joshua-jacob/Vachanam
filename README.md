@@ -70,7 +70,7 @@ its toolbar. On Android it is a WebView, and Node runs the same server inside th
 | `src/web.ts` | Internet access. On Windows it goes through Windows' own `curl.exe`. |
 | `src/ui/` | The pages. The `.txt` files are JavaScript, named so that they are packed as they are. |
 | `src/android/` | `bun.ts` gives Node the few Bun features used here; `native.ts` talks to the Java side. |
-| `android/` | The Java around it: window, gallery, notifications, screen and camera. |
+| `android/` | The Java around it: window, gallery, notifications, screen and camera (`Film.java` writes the recording). |
 
 ## Working on it
 - `bun run dev` opens the app on a Mac, with its data in `.dev-data/`.
@@ -86,6 +86,9 @@ its toolbar. On Android it is a WebView, and Node runs the same server inside th
 - **The AI is often busy**: expect 503 and slow answers on the free tier. Never show them as a failure.
 - **Cleaning sound can make it worse**. Measure it, and keep the original unless the cleaned one scores better.
 - **One small model mixed Hindi letters into Malayalam**. `rightScript` refuses those lines.
+- **Do not restart the camera to record.** The first version did, with Android's MediaRecorder. It passed on the emulator
+  and froze on a real phone, and the recording was lost. `CameraService` now runs both encoders from the start, and
+  `Film` only listens. An encoder can be seconds behind, so a recording waits for the last pictures before it closes.
 - **Android has no curl**, and its programs only run from the app's library folder, so they are named `lib….so`.
 - **Old names that must stay.** People see "Vajanam". Underneath, the program is `VideoCaptions.exe`, the Android package is
   `io.vachanam.tab`, and the repository, `Vachanam.apk` and the pairing messages say "vachanam". Changing any of them breaks updates or pairing.

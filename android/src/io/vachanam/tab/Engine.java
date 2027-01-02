@@ -49,6 +49,8 @@ final class Engine {
             long began = System.currentTimeMillis();
             try { once(root); } catch (Exception e) { Log.e(TAG, "engine", e); }
             in = null;
+            // Whatever was being filmed is saved rather than left running with nobody to stop it.
+            app.stopService(new android.content.Intent(app, CameraService.class)); app.stopService(new android.content.Intent(app, ShareService.class));
             quick = System.currentTimeMillis() - began < 10_000 ? quick + 1 : 0;
             if (quick > 5) { trouble = "The app could not start on this device. Please tell Joshua."; return; }
             try { Thread.sleep(700L * (quick + 1)); } catch (InterruptedException e) { return; }
@@ -93,6 +95,11 @@ final class Engine {
             OutputStream o = in;
             if (o != null) synchronized (this) { o.write((j + "\n").getBytes(StandardCharsets.UTF_8)); o.flush(); }
         } catch (Exception e) { Log.w(TAG, "say", e); }
+    }
+    /** Into the same log as everything else, so that a report says what went wrong on this side too. */
+    static void log(String what, Throwable e) {
+        android.util.Log.w(TAG, what, e);
+        Engine x = one; if (x != null) x.tell("log", what + (e == null ? "" : ": " + e + (e.getStackTrace().length > 0 ? " at " + e.getStackTrace()[0] : "")));
     }
     void tell(String event, Object value) { new Thread(() -> say(0, event, value)).start(); }
 

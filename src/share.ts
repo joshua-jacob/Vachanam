@@ -15,7 +15,7 @@ export const SHARE_PORT = 47812;
 export type Mode = "share" | "mirror" | null;
 type Hello = { app: string; id: string; name: string; kind: string; mode: Mode; camera?: boolean; port?: number };
 /** What a phone used as a camera says about itself, and what it can be told. */
-export type Camera = { recording: boolean; seconds: number; mics: { id: number; name: string }[]; mic: number; front: boolean; zoom: number; maxZoom: number; light: boolean; hasLight: boolean; turn: number; level: number; saved?: string; problem?: string };
+export type Camera = { recording: boolean; saving?: boolean; seconds: number; mics: { id: number; name: string }[]; mic: number; front: boolean; zoom: number; maxZoom: number; light: boolean; hasLight: boolean; turn: number; level: number; saved?: string; problem?: string };
 export type Command = { do: "record" | "stop" | "flip" | "zoom" | "light" | "mic"; value?: number };
 type Found = Hello & { host: string; at: number; old?: boolean };
 /** `mine` is the secret I show them; `theirs` is the secret they show me. */
